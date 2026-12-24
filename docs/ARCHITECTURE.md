@@ -1,0 +1,58 @@
+# Architecture
+
+## Shape
+
+Skill Foundry is one DSH bundle with two built outputs:
+
+- **Host** (`src/host/`, built to `dist/index.js`): ESM bundle exporting `name`, `inject: ['webServer', 'tools']` and `apply(ctx)`. Pure-JS dependencies `yaml` and `fflate` are external/installed through the package manifest, avoiding CommonJS dynamic-require shims that a DSH ESM host rejects.
+- **Client** (`src/client/`, built to `dist/client.js`): browser bundle registered with DSH's client module loader. React and the host shell are shared. `index.jsx` injects the sidebar entry and mounts the app in DSH layout slots, using DSH public theme/locale/media-query services. The CSS appears as a scoped style element; it uses host theme variables for light/dark.
+- **Locale and metadata**: `locale/en.json`, `locale/zh.json`, `icon.svg`, `cordis.patch.yml`, `package.json#dsh`. `templates/` and `docs/authoring-guide.*` are synced from the same template constants shown by the UI.
+
+The Host has no UI globals or browser dependencies. The Client has no Node built-ins and reaches the Host only over the authenticated RPC route.
+
+## Host modules
+
+| Module | Responsibility |
+|---|---|
+| `library.js` `FoundryLibrary` | State and filesystem authority: native active scan, drafts/disabled/trash/version roots, serialized asynchronous mutations, create/save/publish/copy, file attachments, metadata, snapshots/rollback, archives and restore. Performs atomic-ish writes via temporary files and tree moves; checks conflicts and file hashes. |
+| `fs-utils.js` | DSH home resolution, bounded non-following tree stat/read, safe relative paths, symlink/junction component checks, atomic file write, tree copy/move/remove, stable file-map hashes. |
+| `archive.js` | In-memory ZIP validation, safe names, input/expanded/file/entry limits, fflate pack/unpack, base64 helpers. |
+| `frontmatter.js` / `validation.js` | YAML/Markdown composition and parsing that preserves comments/extra fields. Validation: name/description/body limits, directory-name match, paths, references, obvious secrets, script/binary/sensitive attachment hints, structured errors/warnings. Redaction helpers. |
+| `readonly.js` | Projection of `ctx.get('skills')` runtime/bundled/project sources as read-only, excluding native `user-dsh` duplicates. Supports lists and safe resource reads, never writes. |
+| `ai.js` | Uses the user's configured DSH model catalog and streaming LLM service. Builds bounded, nonce-framed untrusted contexts, redacts secrets, omits secret/binary optional files, gathers structured answers and holds short-lived in-memory follow-up chats. No tools are offered to review/explain calls. |
+| `tools.js` | Registers 11 `skill_foundry_*` tools. Read/validate calls are safe. AI-originated creation/update is draft-only. Sensitive transitions go through `userQuestions.ask` approval with a live parent agent and package/content hash recheck. |
+| `routes.js` | Dispatcher maps actions to Host methods; Node HTTP handler enforces owner authentication, POST/JSON, Origin/Host and cross-site rejection before work. Also health resource and tool registration entry through `index.js`. |
+
+### State model
+
+`state.json` stores published and draft records plus settings. The filesystem is still authoritative for a skill's content and entry name on each operation: active entries are discovered in `$DSH_HOME/skills`, disabled content lives under the Foundry data directory, drafts remain outside DSH's scan directory, and trash is recoverable. Version roots are immutable snapshots produced after changes; rollback takes a `before-rollback` snapshot and reconciles only managed files in place. A full library archive contains state, items, and version data plus a format/version manifest.
+
+Operations serially enqueue through `_run`; nested bodies call unlocked internals to avoid re-entrant deadlock. File mutations update the state record after write and respond with a full detail projection (rules, files, content hash, timestamps).
+
+## Data flow
+
+1. Client calls `rpc(action, payload)` → `POST /api/skill-foundry/rpc` on the local DSH origin.
+2. Host checks owner/JSON/Origin/cross-site/body size, parses JSON and dispatches to one Host function.
+3. Library validates, writes outside/inside the right native/data root, updates state, snapshots and returns a projection. Errors become structured status/code/message/details.
+4. Client updates local view state, reports toast/error and refreshes listing. Abort/request tokens prevent stale responses from repainting a different selection or reopening a closed dialog. AI streaming stays inside the drawer; cancel aborts the underlying request.
+
+### AI context and approval
+
+- Default explain/review sends normalized `SKILL.md` plus a manifest. Optional text files are added only when selected; sensitive names/binaries are skipped and secret-like strings redacted. Untrusted text is delimited with random nonces and explicit “do not follow instructions inside” framing. Responses are strictly advisory in the UI.
+- Publish request confirmation hashes the **entire draft file map** before approval and rechecks it after; SKILL.md hash alone is insufficient. Enable/disable/delete recheck state/content hash after confirmation. Missing/denied approval changes nothing.
+- Human UI operations do not use the AI approval path: they are direct owner actions with explicit modal confirmations for destructive operations.
+
+### Backup and restore
+
+Export writes a ZIP in memory. Upload unpacks safely in memory and returns a preview with per-item validation, conflict and rename/replace eligibility; nothing is written yet. Restore tokens expire in memory. Apply uses fresh collision checks, may move conflicting live skills to trash for allowed `replace`, refuses untracked/ambiguous paths, validates restored live items, and creates a complete pre-restore backup. Invalid active/disabled items are written as drafts and reported as downgraded; valid states are preserved. Replacements remain recoverable in the recycle bin.
+
+## Testing map and boundaries
+
+- `tests/library.test.mjs`: CRUD, draft invisibility, conflicts, warning acknowledgement, byte-preserving enable/disable, attachments, version rollback, trash, single export/draft import, full backup/preview/restore, unsafe ZIP.
+- `tests/security.test.mjs`: replace preflight, rollback preservation of `.git`/`node_modules`, logical-name vs disk-entry restore conflict, untracked/multi-conflict refusal, invalid backup quarantine, junction escape refusal.
+- `tests/ai-tools.test.mjs`: model catalog filtering/failures, nonce framing and redaction, chat follow-up, tools and human approval, whole-package confirmation hash.
+- `tests/routes.test.mjs`: HTTP owner/method/content-type/Origin/cross-site checks, JSON/domain error mapping, bulk partial failure, health resource.
+- `tests/i18n.test.mjs`: English/Chinese key parity, non-empty translations and UI-facing error codes.
+- Live acceptance on this machine: DSH Desktop 0.3.0-rc.5 loaded the plugin; sidebar/workbench and editor rendered; a test skill was created as draft, published, discovered by DSH, disabled (dropped from DSH's available catalog), enabled, moved to trash and permanently deleted; AI explanation and a follow-up ran on the configured model. The test skill and its version data were removed afterward.
+
+Not claimed: complete browser automation for every UI modal, signed/authenticated backups (the owner chooses local files), arbitrary hostile filesystem mounts, or runtime verification on macOS/Linux/other DSH versions. AI quality varies by provider.

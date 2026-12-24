@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <defs>
+    <linearGradient id="foundry-main" x1="6" y1="4" x2="29" y2="31" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4D7CFE"/>
+      <stop offset="1" stop-color="#16A8A0"/>
+    </linearGradient>
+  </defs>
+  <path d="M15.2 3.1c1.1 7.6 3.8 10.3 11.4 11.4-7.6 1.1-10.3 3.8-11.4 11.4-1.1-7.6-3.8-10.3-11.4-11.4 7.6-1.1 10.3-3.8 11.4-11.4Z" fill="url(#foundry-main)"/>
+  <path d="M26.6 20.8c.6 3.4 1.8 4.6 5.2 5.2-3.4.6-4.6 1.8-5.2 5.2-.6-3.4-1.8-4.6-5.2-5.2 3.4-.6 4.6-1.8 5.2-5.2Z" fill="#339FDC" opacity=".92"/>
+  <path d="M5.2 30.1c2.9.1 5.5.4 8.4 1.5" stroke="#339FDC" stroke-width="2.1" stroke-linecap="round" opacity=".72"/>
+</svg>

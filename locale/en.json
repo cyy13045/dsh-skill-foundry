@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Skill Foundry",
+    "description": "Manage the native DSH user skill library from a dedicated sidebar workbench: browse all sources, edit and version skills, keep AI changes as drafts until a human publishes, import and export ZIP archives, and ask your configured DSH model to explain a skill or review its content. Includes a portable Agent Skills template and AI tools. Runs locally on each device; macOS/Linux are designed for but untested."
+  }
+}

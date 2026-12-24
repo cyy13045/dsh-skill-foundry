@@ -1,0 +1,84 @@
+{
+  "name": "dsh-skill-foundry",
+  "version": "0.1.0",
+  "description": "Skill Foundry — a bilingual, DSH-native workbench for managing Agent Skills, reviewing them with AI, and shipping standards-compliant skill packages.",
+  "type": "module",
+  "license": "MIT",
+  "author": "cyy13045",
+  "homepage": "https://github.com/cyy13045/dsh-skill-foundry#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cyy13045/dsh-skill-foundry.git"
+  },
+  "bugs": {
+    "url": "https://github.com/cyy13045/dsh-skill-foundry/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "skills",
+    "agent-skills",
+    "skill-manager"
+  ],
+  "exports": {
+    ".": "./dist/index.js",
+    "./client": "./dist/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "cordis.patch.yml",
+    "locale",
+    "templates",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "README.zh.md",
+    "LICENSE",
+    "SECURITY.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "engines": {
+    "node": ">=22",
+    "dsh": "^0.3.0-rc.5"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "assets": "node scripts/sync-assets.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "check": "npm run build && npm test",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "dsh-skill-foundry": "file:dsh-skill-foundry-0.1.0.tgz",
+    "fflate": "0.8.2",
+    "yaml": "2.8.1"
+  },
+  "devDependencies": {
+    "diff": "^8.0.2",
+    "dompurify": "3.2.6",
+    "esbuild": "0.25.10",
+    "marked": "16.2.1"
+  }
+}

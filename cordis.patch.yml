@@ -1,0 +1,6 @@
+# dsh-skill-foundry — Skill Foundry / 技能工坊
+# The Host half owns the local library and routes; the Client half is loaded
+# automatically because package.json declares dsh.client.
+- insert:
+    - id: skill-foundry
+      name: dsh-skill-foundry
