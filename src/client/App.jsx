@@ -1,10 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { downloadBase64, errorText, fileToBase64, formatDate, rpc } from './api.js'
 import { AiDrawer } from './AiDrawer.jsx'
+import { DescriptionBatchDialog, DescriptionDialog } from './DescriptionDialog.jsx'
+import { GitHubImportDialog } from './GitHubImportDialog.jsx'
 import { DetailView } from './Detail.jsx'
 import { Editor } from './Editor.jsx'
 import { FoundryGlyph, Icon } from './icons.jsx'
 import { Markdown } from './markdown.jsx'
+import { StoreView } from './StoreView.jsx'
+import { UpdateDialog } from './UpdateDialog.jsx'
+import { ShareImportDialog } from './ShareImportDialog.jsx'
 import { Badge, Button, EmptyState, IconButton, IssueList, Modal, Notice, Spinner } from './primitives.jsx'
 import { en, zh } from './i18n.js'
 
@@ -117,6 +122,10 @@ export function App(props) {
   const [detailLoading, setDetailLoading] = useState(false)
   const [tab, setTab] = useState('overview')
   const [editing, setEditing] = useState(null)
+  const [storeOpen, setStoreOpen] = useState(false)
+  const [githubOpen, setGithubOpen] = useState(false)
+  const [updateBusy, setUpdateBusy] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
   const [selectedIds, setSelectedIds] = useState([])
   const [ai, setAi] = useState(null)
   const [toast, setToast] = useState(null)
@@ -289,6 +298,48 @@ export function App(props) {
   const openAI = (mode, skill) => {
     if (!modelsAvailable) { notify('error', t('ai.noModel')); return }
     setAi({ key: `${Date.now()}-${Math.random()}`, skillId: skill.id, skillName: skill.name, mode })
+  }
+
+  const openDescription = () => {
+    if (!detail) return
+    if (!modelsAvailable) { notify('error', t('ai.noModel')); return }
+    if (detail.readOnly || !['active', 'draft'].includes(detail.state)) { notify('info', t('zh.noEligible')); return }
+    setModal({ type: 'zhDescription', detail })
+  }
+
+  const openDescriptionBatch = () => {
+    if (!modelsAvailable) { notify('error', t('ai.noModel')); return }
+    const eligible = (library?.skills ?? []).filter((item) => selectedIds.includes(item.id) && !item.readOnly && ['active', 'draft'].includes(item.state))
+    if (!eligible.length) { notify('info', t('zh.noEligible')); return }
+    if (eligible.length > 20) { notify('error', t('zh.tooMany', { n: eligible.length })); return }
+    setModal({ type: 'zhBatch', items: eligible })
+  }
+
+  const onDescriptionApplied = async (record) => {
+    if (isCurrent(record.id)) setDetail(record)
+    await refreshListing()
+  }
+
+  const checkUpdate = async () => {
+    if (!detail || updateBusy) return
+    setUpdateBusy(true)
+    try {
+      const info = await rpc('updates.check', { id: detail.id })
+      if (!info.available) {
+        notify('info', info.type === 'github' && info.pathPresent === false ? t('update.pathMissing') : t('update.upToDate'))
+        return
+      }
+      setModal({ type: 'update', info })
+    } catch (err) { notify('error', errorText(t, err)) } finally { setUpdateBusy(false) }
+  }
+
+  const onUpdateApplied = async (result) => {
+    if (result.outcome === 'draft' && result.draft) {
+      setEditing(null); select(result.draft.id); setDetail(result.draft); setTab('overview'); await refreshListing()
+    } else if (result.skill) {
+      if (isCurrent(result.skill.id)) setDetail(result.skill)
+      await refreshListing()
+    }
   }
 
   const toggleFavorite = async (record = detail) => {
@@ -527,6 +578,9 @@ export function App(props) {
           <span className="sf-local-pill"><Icon name="lock" size={12}/>{t('localOnly')}</span>
           <div className="sf-top-divider"/>
           <Button variant="ghost" size="sm" icon="book" onClick={() => setModal({ type: 'template' })} title={t('template')}>{t('template')}</Button>
+          <Button variant="ghost" size="sm" icon="globe" onClick={() => guarded(() => setStoreOpen(true))} disabled={Boolean(editing)}>{t('store.open')}</Button>
+          <Button variant="ghost" size="sm" icon="download" onClick={() => guarded(() => setGithubOpen(true))} disabled={Boolean(editing)}>{t('github.open')}</Button>
+          <Button variant="ghost" size="sm" icon="copy" onClick={() => guarded(() => setShareOpen(true))} disabled={Boolean(editing)}>{t('share.open')}</Button>
           <Button variant="ghost" size="sm" icon="download" onClick={() => guarded(exportLibrary)} busy={backingUp} disabled={Boolean(editing)}>{t('backup')}</Button>
           <Button variant="ghost" size="sm" icon="upload" onClick={() => guarded(() => importRef.current?.click())} busy={importing} disabled={Boolean(editing)}>{t('import')}</Button>
           <Button variant="primary" size="sm" icon="plus" onClick={startNew}>{t('new')}</Button>
@@ -536,7 +590,9 @@ export function App(props) {
       </header>
 
       <div className="sf-body">
-        {editing ? (
+        {storeOpen ? (
+          <StoreView t={t} locale={locale} onBack={() => setStoreOpen(false)} onInstalled={async (draft) => { setStoreOpen(false); setEditing(null); select(draft.id); setDetail(draft); setTab('overview'); await refreshListing() }} notify={notify}/>
+        ) : editing ? (
           <Editor key={`${editing.mode}-${detail?.id ?? 'new'}`} t={t} detail={editing.mode === 'new' ? null : detail} template={boot.template?.template ?? ''} onSaved={onEditorSaved} onBack={() => setEditing(null)} notify={notify}/>
         ) : (
           <div className="sf-layout">
@@ -570,6 +626,7 @@ export function App(props) {
                   <div className="sf-bulk-bar">
                     <div className="sf-bulk-top"><strong>{t('nav.selected', { n: selectedIds.length })}</strong><button type="button" className="sf-link-btn" onClick={() => setSelectedIds([])}>{t('nav.clear')}</button></div>
                     <div className="sf-bulk-actions">
+                      <button type="button" disabled={bulkBusy || !modelsAvailable} onClick={openDescriptionBatch}><Icon name="sparkles" size={13}/>{t('zh.batchAction')}</button>
                       <button type="button" disabled={bulkBusy} onClick={() => runBulk('favorite')}><Icon name="star" size={13}/>{t('nav.bulkFavorite')}</button>
                       <button type="button" disabled={bulkBusy} onClick={() => runBulk('unfavorite')}><Icon name="star" size={13}/>{t('nav.bulkUnfavorite')}</button>
                       <button type="button" disabled={bulkBusy} onClick={() => setModal({ type: 'tag', ids: selectedIds })}><Icon name="tag" size={13}/>{t('nav.bulkTag')}</button>
@@ -607,7 +664,7 @@ export function App(props) {
             {workspaceVisible ? (
               <main className="sf-workspace">
                 {detailLoading ? <div className="sf-workspace-loading"><Spinner size={24}/><span>{t('loading')}</span></div> : detail ? (
-                  <DetailView t={t} locale={locale} detail={detail} tab={tab} setTab={setTab} compact={compact} modelsAvailable={modelsAvailable} onBack={() => { select(null); setDetail(null) }} onAskAI={() => openAI('explain', detail)} onReview={() => openAI('review', detail)} onEdit={startEdit} onPublish={() => publishFromDetail()} onEnable={() => enableSkill()} onDisable={disableSkill} onDelete={deleteSkill} onPermanentDelete={permanentDelete} onRestore={restoreTrash} onCopy={copyToDraft} onExport={exportSkill} onToggleFavorite={() => toggleFavorite(detail)} onUpdateMeta={updateMeta} onDetailChange={updateDetail} notify={notify}/>
+                  <DetailView t={t} locale={locale} detail={detail} tab={tab} setTab={setTab} compact={compact} modelsAvailable={modelsAvailable} updateBusy={updateBusy} onCheckUpdate={checkUpdate} onBack={() => { select(null); setDetail(null) }} onAskAI={() => openAI('explain', detail)} onReview={() => openAI('review', detail)} onDescribe={openDescription} onEdit={startEdit} onPublish={() => publishFromDetail()} onEnable={() => enableSkill()} onDisable={disableSkill} onDelete={deleteSkill} onPermanentDelete={permanentDelete} onRestore={restoreTrash} onCopy={copyToDraft} onExport={exportSkill} onToggleFavorite={() => toggleFavorite(detail)} onUpdateMeta={updateMeta} onDetailChange={updateDetail} notify={notify}/>
                 ) : (
                   <div className="sf-welcome">
                     <div className="sf-welcome-art"><div className="sf-welcome-halo"/><div className="sf-welcome-mark"><FoundryGlyph size={56}/></div><div className="sf-welcome-spark sf-welcome-spark-a"><Icon name="sparkles" size={18}/></div><div className="sf-welcome-spark sf-welcome-spark-b"><Icon name="shield" size={15}/></div></div>
@@ -630,6 +687,11 @@ export function App(props) {
       </div>
 
       {ai ? <AiDrawer key={ai.key} t={t} locale={locale} skillId={ai.skillId} skillName={ai.skillName} mode={ai.mode} models={boot.models} selectedModel={selectedModel} modelLabel={selectedModelLabel} onClose={() => setAi(null)} notify={notify}/> : null}
+      {modal?.type === 'zhDescription' ? <DescriptionDialog t={t} detail={modal.detail} onClose={() => setModal(null)} onApplied={onDescriptionApplied} notify={notify}/> : null}
+      {modal?.type === 'zhBatch' ? <DescriptionBatchDialog t={t} items={modal.items} modelLabel={selectedModelLabel} onClose={() => setModal(null)} onApplied={onDescriptionApplied} notify={notify}/> : null}
+      {githubOpen ? <GitHubImportDialog t={t} locale={locale} onClose={() => setGithubOpen(false)} notify={notify} openSession={props.openSession} startSession={props.startSession}/> : null}
+      {modal?.type === 'update' ? <UpdateDialog t={t} info={modal.info} onClose={() => setModal(null)} onApplied={onUpdateApplied} notify={notify}/> : null}
+      {shareOpen ? <ShareImportDialog t={t} locale={locale} onClose={() => setShareOpen(false)} onImported={async (draft) => { setEditing(null); select(draft.id); setDetail(draft); setTab('overview'); await refreshListing() }} notify={notify}/> : null}
       {modal?.type === 'confirm' ? <ConfirmDialog t={t} modal={modal} onClose={() => setModal(null)}/> : null}
       {modal?.type === 'warnings' ? (
         <Modal title={modal.title} onClose={() => setModal(null)} width="620px" footer={<><Button onClick={() => setModal(null)}>{t('cancel')}</Button><Button variant="primary" onClick={() => { const action = modal.onConfirm; setModal(null); action() }}>{modal.confirmLabel}</Button></>}>

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.2.0 — 2026-12-26
+
+Second release: the four Skill Foundry extensions (Chinese one-line descriptions, an opt-in skill marketplace, fixed-version share links, and GitHub one-click import with source updates).
+
+### Added
+
+- **Chinese one-line descriptions** — single-skill preview/edit/accept and batch flow (max 20, serial, skip existing Chinese, per-item accept/reject); replacing `description` is validation-checked and snapshotted, so the old text stays in version history. Drafts now have snapshots and rollback too.
+- **Skill marketplace** — configure a current store URL in the workbench, browse/search/filter/sort with cursor pagination, preview metadata, and install a fixed version as an isolated draft. Store credentials and accounts never enter the plugin.
+- **Fixed-version share links** — paste a share link to preview the exact version, digest, license and availability; cross-store links require an explicit store-switch confirmation; import always lands in a draft.
+- **GitHub one-click import** — paste a public repository; the commit is pinned and a dedicated DSH session is opened (or prefilled honestly when the optional session service is unavailable). Inspect candidates, make a structured per-item selection, and import only the chosen folders with source provenance. Selected zero-warning skills may be enabled under that explicit authorization; every warning needs a second human confirmation in the conversation.
+- **Shared manual update checks** — Store and GitHub sources support “check for updates” with local-edit protection: clean skills update with a before-update snapshot; locally edited skills are never overwritten and the remote version is saved as a separate draft. Adding unknown-license and binary-attachment warnings, plus new source metadata and locale strings.
+- Reference protocol v1 store (separate repository) with catalogue, accounts, review, immutable versions, share links, landing pages, moderation and audit.
+
+### Fixed
+
+- Removed an accidental self-dependency on the previous release tarball from `package.json`; dependency metadata is clean again.
+
+### Verification
+
+- Main plugin: 58 automated tests passing (up from 31), including Chinese-description, store, share, GitHub authorization and update-protection suites.
+- Live DSH Desktop 0.3.0-rc.5 acceptance: Chinese description single/batch, store connect → browse → install draft → update protection, share-link preview/import, GitHub one-click session → structured selection → warning gate. All temporary skills were removed afterwards.
+- Reference store: 25 automated tests passing at this point; remaining server governance/deployment tickets continue separately.
+
 ## 0.1.0 — 2026-12-25
 
 First public release of the installable DSH plugin bundle. Windows / DSH Desktop 0.3.0-rc.5 acceptance; macOS and Linux are designed for but not runtime-tested.
@@ -20,4 +43,3 @@ First public release of the installable DSH plugin bundle. Windows / DSH Desktop
 - In-app installation could not be completed on the acceptance machine because the DSH-bundled pnpm entry was absent; the plugin was verified through a reversible local profile link. See the installation note in the READMEs.
 - No skill marketplace, cloud/account sync, secret vault, script execution sandbox, or guarantee that pattern checks find every secret. AI quality depends on the configured model and provider quota.
 - Not every dialog or archive scenario was exercised in the desktop UI; domain, security and RPC boundaries are covered by the automated suite.
-

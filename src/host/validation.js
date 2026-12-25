@@ -21,6 +21,19 @@ const SCRIPT_EXT = new Set([
   'dll', 'so', 'dylib', 'scr', 'hta', 'app', 'appimage', 'deb', 'rpm', 'dmg', 'pkg', 'lnk', 'reg',
 ])
 
+const BINARY_EXT = new Set([
+  'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'tif', 'tiff', 'pdf', 'psd', 'ai', 'eps',
+  'zip', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar', 'tar', 'wasm', 'bin', 'dat',
+  'mp3', 'wav', 'ogg', 'flac', 'm4a', 'mp4', 'mov', 'avi', 'mkv', 'webm',
+  'woff', 'woff2', 'ttf', 'otf', 'eot', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
+  'sqlite', 'db', 'db3', 'pyc', 'pyo', 'o', 'a', 'obj', 'lib', 'lockb',
+])
+
+export function isBinaryFile(relPath) {
+  const ext = path.posix.extname(String(relPath).replaceAll('\\', '/')).slice(1).toLowerCase()
+  return BINARY_EXT.has(ext)
+}
+
 const SECRET_FILE = /^(?:\.env(?:\..+)?|\.npmrc|\.pypirc|\.netrc|\.git-credentials|id_rsa(?:\.pub)?|id_ed25519(?:\.pub)?|credentials\.json|secrets?\.(?:json|ya?ml|txt))$/i
 const SECRET_EXT = /\.(?:pem|key|p12|pfx|jks|keystore|kdbx)$/i
 
@@ -188,6 +201,7 @@ export function validateSkill({ content, files = [], dirName, rootDir } = {}) {
     if (rel === 'SKILL.md') continue
     if (isScriptFile(rel)) add('warning', 'script_attachment', { path: rel })
     if (isLikelySecretFile(rel)) add('warning', 'sensitive_file', { path: rel })
+    if (!isScriptFile(rel) && !isLikelySecretFile(rel) && isBinaryFile(rel)) add('warning', 'binary_attachment', { path: rel })
     if (size > LIMITS.fileBytes) add('error', 'file_too_large', { path: rel, limit: LIMITS.fileBytes })
   }
   const totalBytes = files.reduce((sum, file) => sum + (typeof file === 'object' && Number.isFinite(file.size) ? file.size : 0), 0)

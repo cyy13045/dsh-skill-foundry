@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { base64ToBytes, bytesToBase64, packZip, textEntry, unpackZip } from './archive.js'
+import { validateChineseDescription } from './ai.js'
 import { AppError } from './errors.js'
 import {
   assertNoSymlinkPath,
@@ -29,6 +30,7 @@ import {
   extraFrontmatter,
   parseSkillMarkdown,
   pickFields,
+  replaceDescriptionMarkdown,
   renameSkillMarkdown,
 } from './frontmatter.js'
 import { NAME_PATTERN, LIMITS, isLikelySecretFile, isScriptFile, validateSkill } from './validation.js'
@@ -38,7 +40,7 @@ const BACKUP_FORMAT = 'dsh-skill-foundry-backup'
 const BACKUP_VERSION = 1
 
 function emptyState() {
-  return { version: 1, published: {}, drafts: {}, readonlyMeta: {}, settings: { model: null } }
+  return { version: 1, published: {}, drafts: {}, readonlyMeta: {}, settings: { model: null, storeUrl: null } }
 }
 
 function normalizeTags(tags) {
@@ -221,6 +223,7 @@ export class FoundryLibrary {
       hasScript: validation.issues.some((item) => item.code === 'script_attachment'),
       location: raw.locationLabel ?? raw.location ?? '',
       ...(raw.state === 'trash' ? { priorState: rec.trashed ? 'draft' : (rec.beforeTrash ?? 'active') } : {}),
+      ...(rec.source && typeof rec.source === 'object' ? { source: rec.source } : {}),
       ...(raw.state === 'readonly' ? { provider: rec.provider ?? '', dshSource: rec.source ?? '', invocation: rec.invocation ?? null } : {}),
     }
   }
@@ -391,7 +394,18 @@ export class FoundryLibrary {
   }
 
   async getSettings() {
-    return this._run(async () => ({ model: this.state.settings?.model ?? null }))
+    return this._run(async () => ({ model: this.state.settings?.model ?? null, storeUrl: this.state.settings?.storeUrl ?? null }))
+  }
+
+  async setStoreUrl(storeUrl) {
+    return this._run(async () => {
+      if (storeUrl !== null && storeUrl !== undefined && typeof storeUrl !== 'string') {
+        throw new AppError('STORE_URL_INVALID', 'The store address is invalid.', { status: 422 })
+      }
+      this.state.settings.storeUrl = storeUrl ? storeUrl : null
+      await this._persist()
+      return { model: this.state.settings?.model ?? null, storeUrl: this.state.settings?.storeUrl ?? null }
+    })
   }
 
   async setModel(model) {
@@ -564,6 +578,46 @@ export class FoundryLibrary {
       raw.rec.updatedAt = this.timestamp()
       if (parsed.ok && typeof parsed.data.name === 'string' && parsed.data.name) raw.rec.name = parsed.data.name
       await this._persist()
+      return this._getUnlocked(uid)
+    })
+  }
+
+  /**
+   * Replace the full description as a single surgical edit. Used by the
+   * Chinese-description flow after the human explicitly accepts a candidate.
+   */
+  async updateDescription(uid, { description, expectedHash, acknowledgeWarnings = false } = {}) {
+    return this._run(async () => {
+      const raw = await this._findRaw(uid)
+      this._assertEditable(raw)
+      if (!['active', 'draft'].includes(raw.state)) {
+        throw new AppError('DESCRIPTION_NOT_EDITABLE', 'Only an enabled skill or a draft can receive a new description.', { status: 409 })
+      }
+      const checked = validateChineseDescription(description)
+      if (!checked.ok) throw new AppError('DESCRIPTION_INVALID', 'The Chinese description must be one natural, complete Chinese sentence of at most 500 characters.', { status: 422, details: checked })
+      if (expectedHash && expectedHash !== sha256Text(raw.content)) {
+        throw new AppError('STALE_CONTENT', 'The skill changed since it was opened. Reload it before saving.', { status: 409 })
+      }
+      let next
+      try { next = replaceDescriptionMarkdown(raw.content, checked.value) } catch (error) {
+        throw new AppError('DESCRIPTION_INVALID', String(error?.message ?? error), { status: 422 })
+      }
+      const parsed = parseSkillMarkdown(next)
+      const name = parsed.ok && typeof parsed.data.name === 'string' ? parsed.data.name : raw.rec.name
+      const report = validateSkill({
+        content: next,
+        files: raw.entries.map((entry) => ({ ...entry, path: entry.path })),
+        dirName: raw.isDirectory ? name : undefined,
+      })
+      await this._validateOrThrow(report, { acknowledgeWarnings })
+      if (next === raw.content) return this._getUnlocked(uid)
+      await this._snapshot(uid, 'before-description')
+      if (raw.isDirectory) await writeFileAtomic(path.join(raw.location, 'SKILL.md'), next)
+      else await writeFileAtomic(raw.location, next)
+      raw.rec.updatedAt = this.timestamp()
+      if (name) raw.rec.name = name
+      await this._persist()
+      await this._snapshot(uid, 'description-zh')
       return this._getUnlocked(uid)
     })
   }
@@ -783,6 +837,7 @@ export class FoundryLibrary {
         createdAt: draftRec.createdAt ?? timestamp,
         updatedAt: timestamp,
         origin: safeOrigin(draftRec.origin, 'human'),
+        ...(draftRec.source && typeof draftRec.source === 'object' ? { source: draftRec.source } : {}),
       }
       await removePath(raw.location)
       await this._persist()
@@ -977,9 +1032,11 @@ export class FoundryLibrary {
   }
 
   async _snapshot(uid, reason) {
-    const rec = this.state.published[uid]
-    if (!rec || rec.state !== 'active') return null
-    const source = this._publishedPath(uid, rec)
+    const published = this.state.published[uid]
+    const draft = published ? null : this.state.drafts[uid]
+    const rec = published ?? draft
+    if (!rec || (published && published.state !== 'active') || (draft && draft.trashed)) return null
+    const source = published ? this._publishedPath(uid, rec) : this._draftPath(uid, rec)
     if (!(await pathExists(source))) return null
     const tree = normalizeReadTreeResult(await readTree(source))
     const hash = hashFileMap(tree.files)
@@ -1022,7 +1079,6 @@ export class FoundryLibrary {
     return this._run(async () => {
       const raw = await this._findRaw(uid)
       this._assertEditable(raw)
-      if (!this.state.published[uid]) return { id: uid, versions: [] }
       const root = path.join(this.versionsRoot, uid)
       let entries = []
       try { entries = await fs.readdir(root, { withFileTypes: true }) } catch { return { id: uid, versions: [] } }
@@ -1063,7 +1119,7 @@ export class FoundryLibrary {
     return this._run(async () => {
       const raw = await this._findRaw(uid)
       this._assertEditable(raw)
-      if (!['active', 'disabled'].includes(raw.state)) throw new AppError('NOT_PUBLISHED', 'Only an enabled or disabled skill can be rolled back.', { status: 409 })
+      if (!['active', 'disabled', 'draft'].includes(raw.state)) throw new AppError('NOT_PUBLISHED', 'Only an enabled, disabled or draft skill can be rolled back.', { status: 409 })
       if (!this._isSafeUid(versionId)) throw new AppError('VERSION_NOT_FOUND', 'Version not found.', { status: 404 })
       const dir = path.join(this.versionsRoot, uid, versionId)
       if (!(await pathExists(dir))) throw new AppError('VERSION_NOT_FOUND', 'Version not found.', { status: 404 })
@@ -1074,6 +1130,16 @@ export class FoundryLibrary {
       validateName(name)
       const report = validateSkill({ content, files: [...tree.files].map(([rel, data]) => ({ path: rel, size: data.length })), dirName: name })
       await this._validateOrThrow(report, { acknowledgeWarnings })
+      if (raw.state === 'draft') {
+        await this._snapshot(uid, 'before-rollback')
+        if (raw.isDirectory) await this._restoreDirectoryInPlace(raw.location, tree.files)
+        else await writeFileAtomic(raw.location, content)
+        raw.rec.name = name
+        raw.rec.updatedAt = this.timestamp()
+        await this._persist()
+        await this._snapshot(uid, 'rollback')
+        return this._getUnlocked(uid)
+      }
       if (raw.state === 'active') {
         if (await this._conflictByName(name, uid)) throw new AppError('NAME_CONFLICT', 'The version uses a name already taken by another skill.', { status: 409, details: { name } })
         await this._snapshot(uid, 'before-rollback')
@@ -1400,6 +1466,111 @@ export class FoundryLibrary {
       const drafts = []
       for (const uid of created) drafts.push(this._detail(await this._findRaw(uid)))
       return { kind: 'skills', drafts, skipped }
+    })
+  }
+
+  /**
+   * Import one skill package into an isolated draft with provenance. Archive
+   * safety checks already ran in unpackZip; validation findings stay visible
+   * on the draft and never enable it automatically.
+   */
+  _singleSkillArchive(bytes) {
+    const data = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes)
+    let files
+    try { files = unpackZip(data) } catch (error) {
+      if (error?.code === 'ARCHIVE_INVALID') throw new AppError('ARCHIVE_INVALID', error.message, { status: 422, details: error.details })
+      throw error
+    }
+    const candidates = []
+    if (files.has('SKILL.md')) candidates.push({ prefix: '', files: new Map(files) })
+    else {
+      const roots = new Set()
+      for (const name of files.keys()) {
+        if (!name.endsWith('/SKILL.md')) continue
+        const parts = name.split('/')
+        if (parts.length === 2) roots.add(parts[0])
+      }
+      for (const root of roots) candidates.push({ prefix: root, files: this._archiveFiles(files, root) })
+    }
+    if (candidates.length === 0) throw new AppError('ARCHIVE_NO_SKILLS', 'No SKILL.md was found in this archive.', { status: 422 })
+    if (candidates.length > 1) throw new AppError('ARCHIVE_MULTIPLE_SKILLS', 'This import expects a single-skill package.', { status: 422 })
+    const candidate = candidates[0]
+    const content = new TextDecoder().decode(candidate.files.get('SKILL.md') ?? new Uint8Array())
+    const parsed = parseSkillMarkdown(content)
+    if (!parsed.ok || typeof parsed.data.name !== 'string' || !NAME_PATTERN.test(parsed.data.name)) {
+      throw new AppError('ARCHIVE_INVALID_SKILL', 'SKILL.md frontmatter does not contain a valid skill name.', { status: 422 })
+    }
+    return { files: candidate.files, content, parsed, name: parsed.data.name }
+  }
+
+  async _fileHashOfRaw(raw) {
+    if (raw.isDirectory) return hashFileMap(normalizeReadTreeResult(await readTree(raw.location)).files)
+    return hashFileMap(new Map([['SKILL.md', await fs.readFile(raw.location)]]))
+  }
+
+  async getSourceState(uid) {
+    return this._run(async () => {
+      const raw = await this._findRaw(uid)
+      this._assertEditable(raw)
+      const source = raw.rec.source && typeof raw.rec.source === 'object' ? raw.rec.source : null
+      const currentHash = await this._fileHashOfRaw(raw)
+      return { id: uid, source, currentHash, snapshotHash: source?.snapshotHash ?? null, locallyModified: Boolean(source?.snapshotHash && source.snapshotHash !== currentHash) }
+    })
+  }
+
+  async importSkillArchive(bytes, { source = null, importedFrom = 'zip', tags = [] } = {}) {
+    return this._run(async () => {
+      const candidate = this._singleSkillArchive(bytes)
+      const parsed = candidate.parsed
+      const uid = this.idGenerator()
+      const timestamp = this.timestamp()
+      await writeTree(path.join(this.draftsRoot, uid), candidate.files)
+      const snapshotHash = hashFileMap(candidate.files)
+      this.state.drafts[uid] = {
+        name: parsed.data.name,
+        origin: 'import',
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        tags: normalizeTags(tags),
+        favorite: false,
+        trashed: false,
+        importedFrom,
+        ...(source && typeof source === 'object' ? { source: { ...source, snapshotHash, installedAt: source.installedAt ?? timestamp } } : {}),
+      }
+      await this._persist()
+      return this._detail(await this._findRaw(uid))
+    })
+  }
+
+  /**
+   * Apply a verified source update only when the local skill still equals the
+   * last imported snapshot. Edited local content is never overwritten here.
+   */
+  async updateFromArchive(uid, bytes, { source, acknowledgeWarnings = false } = {}) {
+    return this._run(async () => {
+      const raw = await this._findRaw(uid)
+      this._assertEditable(raw)
+      if (!['active', 'disabled', 'draft'].includes(raw.state)) throw new AppError('UPDATE_NOT_EDITABLE', 'This skill cannot be updated in place.', { status: 409 })
+      const oldSource = raw.rec.source
+      if (!oldSource?.snapshotHash) throw new AppError('NO_SOURCE', 'This skill has no recorded import source to update from.', { status: 409 })
+      const currentHash = await this._fileHashOfRaw(raw)
+      if (currentHash !== oldSource.snapshotHash) throw new AppError('LOCAL_CHANGES', 'This skill has local edits. Save the remote version as a separate draft instead.', { status: 409 })
+      const candidate = this._singleSkillArchive(bytes)
+      if (candidate.name !== raw.rec.name) throw new AppError('UPDATE_NAME_CHANGED', 'The remote skill name changed. Save it as a separate draft instead.', { status: 409 })
+      const entries = [...candidate.files].map(([rel, data]) => ({ path: rel, size: data.length }))
+      const report = validateSkill({ content: candidate.content, files: entries, dirName: candidate.name })
+      await this._validateOrThrow(report, { acknowledgeWarnings })
+      const timestamp = this.timestamp()
+      const snapshotHash = hashFileMap(candidate.files)
+      await this._snapshot(uid, 'before-source-update')
+      if (raw.isDirectory) await this._restoreDirectoryInPlace(raw.location, candidate.files)
+      else await writeFileAtomic(raw.location, candidate.content)
+      raw.rec.updatedAt = timestamp
+      raw.rec.name = candidate.name
+      raw.rec.source = { ...source, snapshotHash, installedAt: oldSource.installedAt ?? timestamp, updatedAt: timestamp }
+      await this._persist()
+      await this._snapshot(uid, 'source-update')
+      return this._getUnlocked(uid)
     })
   }
 

@@ -41,6 +41,20 @@ export function apply(ctx) {
     locale: NS,
     inject: () => ({
       getLocale: () => ctx.locale.getLocale?.().active ?? ctx.locale.getSnapshot?.().active ?? 'en',
+      openSession: (sessionId) => {
+        try {
+          const ws = ctx.get?.('uiWorkspace') ?? ctx.uiWorkspace
+          if (typeof ws?.openSession !== 'function' || !sessionId) return false
+          ws.openSession(sessionId); return true
+        } catch { return false }
+      },
+      startSession: (prompt) => {
+        try {
+          const ws = ctx.get?.('uiWorkspace') ?? ctx.uiWorkspace
+          if (typeof ws?.startSession !== 'function' || typeof prompt !== 'string') return false
+          ws.startSession(undefined, { prompt, clearPreviousDraft: false, whenDraftExists: 'append' }); return true
+        } catch { return false }
+      },
     }),
   }, Page))
 }

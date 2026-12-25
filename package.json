@@ -1,6 +1,6 @@
 {
   "name": "dsh-skill-foundry",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Skill Foundry — a bilingual, DSH-native workbench for managing Agent Skills, reviewing them with AI, and shipping standards-compliant skill packages.",
   "type": "module",
   "license": "MIT",
@@ -34,6 +34,7 @@
     "locale",
     "templates",
     "docs",
+    "assets",
     "icon.svg",
     "README.md",
     "README.zh.md",
@@ -71,7 +72,6 @@
     "prepack": "npm run build"
   },
   "dependencies": {
-    "dsh-skill-foundry": "file:dsh-skill-foundry-0.1.0.tgz",
     "fflate": "0.8.2",
     "yaml": "2.8.1"
   },

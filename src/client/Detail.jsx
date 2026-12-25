@@ -55,7 +55,7 @@ function MetaRow({ label, children }) {
   return <div className="sf-meta-row-view"><dt>{label}</dt><dd>{children}</dd></div>
 }
 
-export function DetailView({ t, locale, detail, tab, setTab, compact, modelsAvailable, onBack, onAskAI, onReview, onEdit, onPublish, onEnable, onDisable, onDelete, onPermanentDelete, onRestore, onCopy, onExport, onToggleFavorite, onUpdateMeta, onDetailChange, notify }) {
+export function DetailView({ t, locale, detail, tab, setTab, compact, modelsAvailable, updateBusy = false, onCheckUpdate, onBack, onAskAI, onReview, onDescribe, onEdit, onPublish, onEnable, onDisable, onDelete, onPermanentDelete, onRestore, onCopy, onExport, onToggleFavorite, onUpdateMeta, onDetailChange, notify }) {
   const state = detail.state
   const readOnly = Boolean(detail.readOnly)
   const isActive = state === 'active'
@@ -63,7 +63,7 @@ export function DetailView({ t, locale, detail, tab, setTab, compact, modelsAvai
   const isDisabled = state === 'disabled'
   const isTrash = state === 'trash'
   const editableFiles = (isActive || isDraft) && !readOnly
-  const tabs = ['overview', 'content', 'files', ...(isActive || isDisabled ? ['versions'] : [])]
+  const tabs = ['overview', 'content', 'files', ...(isActive || isDisabled || isDraft ? ['versions'] : [])]
   const activeTab = tabs.includes(tab) ? tab : 'overview'
   const noticeKey = isTrash ? 'detail.trashNotice' : readOnly ? 'detail.readonlyNotice' : isDraft ? 'detail.draftNotice' : isDisabled ? 'detail.disabledNotice' : 'detail.activeNotice'
   const noticeIcon = isTrash ? 'archive' : readOnly ? 'lock' : isDraft ? 'edit' : isDisabled ? 'pause' : 'checkCircle'
@@ -86,6 +86,7 @@ export function DetailView({ t, locale, detail, tab, setTab, compact, modelsAvai
         <div className="sf-detail-actions">
           <Button variant="accent" icon="sparkles" onClick={onAskAI} disabled={!modelsAvailable} title={!modelsAvailable ? t('ai.noModel') : undefined}>{t('detail.askAI')}</Button>
           <Button variant="secondary" icon="shield" onClick={onReview} disabled={!modelsAvailable} title={!modelsAvailable ? t('ai.noModel') : undefined}>{t('detail.aiReview')}</Button>
+          {(isActive || isDraft) ? <Button variant="secondary" icon="sparkles" onClick={onDescribe} disabled={!modelsAvailable} title={!modelsAvailable ? t('ai.noModel') : t('zh.note')}>{t('zh.action')}</Button> : null}
           {isActive || isDraft ? <Button icon="edit" onClick={onEdit}>{t('detail.edit')}</Button> : null}
           {isDraft ? <Button variant="primary" icon="sparkles" onClick={onPublish}>{t('detail.publish')}</Button> : null}
           {isDisabled ? <Button variant="primary" icon="play" onClick={onEnable}>{t('detail.enable')}</Button> : null}
@@ -161,6 +162,27 @@ export function DetailView({ t, locale, detail, tab, setTab, compact, modelsAvai
                   </div>
                 ) : <p className="sf-fineprint sf-custom-empty">{t('detail.noMetadata')}</p>}
               </section>
+              {detail.source ? (
+                <section className="sf-card sf-source-card">
+                  <h3>{t('update.source')}</h3>
+                  <dl className="sf-meta-view">
+                    {detail.source.type === 'github' ? (
+                      <>
+                        <MetaRow label={t('update.repository')}>{detail.source.repository}</MetaRow>
+                        <MetaRow label={t('update.subpath')}>{detail.source.subpath || '.'}</MetaRow>
+                        <MetaRow label={t('update.current')}>{t('update.commit', { commit: String(detail.source.commit ?? '').slice(0, 12) })}</MetaRow>
+                      </>
+                    ) : (
+                      <>
+                        <MetaRow label={t('update.storeSkill')}>{detail.source.skillId}</MetaRow>
+                        <MetaRow label={t('update.current')}>{t('update.version', { version: detail.source.version })}</MetaRow>
+                        <MetaRow label={t('update.sourceStore')}>{detail.source.storeUrl}</MetaRow>
+                      </>
+                    )}
+                  </dl>
+                  <div className="sf-source-actions"><Button size="sm" icon="refresh" busy={updateBusy} onClick={onCheckUpdate}>{t('update.check')}</Button></div>
+                </section>
+              ) : null}
               <section className="sf-card">
                 <h3>{t('detail.tags')}</h3>
                 <TagEditor t={t} detail={detail} onUpdateMeta={onUpdateMeta} notify={notify}/>

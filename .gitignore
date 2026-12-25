@@ -1,5 +1,6 @@
 node_modules/
 .test-tmp/
+.scratch/
 *.tgz
 *.log
 .DS_Store

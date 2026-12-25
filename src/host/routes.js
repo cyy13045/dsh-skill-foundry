@@ -5,7 +5,7 @@ import { composeSkillMarkdown, parseSkillMarkdown } from './frontmatter.js'
 import { validateSkill } from './validation.js'
 
 const MAX_BODY_BYTES = 64 * 1024 * 1024
-const PLUGIN_VERSION = '0.1.0'
+const PLUGIN_VERSION = '0.2.0'
 
 function reply(res, status, payload, extraHeaders = {}) {
   if (res.writableEnded) return
@@ -31,7 +31,7 @@ async function readBody(req) {
 }
 
 /** Build the dispatch table. Exported separately so tests can use a fake ctx. */
-export function createDispatcher({ ctx, library, ai }) {
+export function createDispatcher({ ctx, library, ai, store, github, updates, shares }) {
   const actions = {
     async bootstrap(payload = {}) {
       const [listing, settings, models] = await Promise.all([library.list(), library.getSettings(), getModelCatalog(ctx)])
@@ -48,6 +48,7 @@ export function createDispatcher({ ctx, library, ai }) {
     'skill.readFile': (p) => library.readFile(p.id, p.path),
     'skill.create': (p) => library.createSkill(p.input ?? p),
     'skill.save': (p) => library.saveActive(p.id, p),
+    'skill.updateDescription': (p) => library.updateDescription(p.id, { description: p.description, expectedHash: p.expectedHash, acknowledgeWarnings: Boolean(p.acknowledgeWarnings) }),
     'skill.copyToDraft': (p) => library.copyToDraft(p.id, p),
     'skill.disable': (p) => library.disable(p.id),
     'skill.enable': (p) => library.enable(p.id, { acknowledgeWarnings: Boolean(p.acknowledgeWarnings) }),
@@ -74,6 +75,18 @@ export function createDispatcher({ ctx, library, ai }) {
     'versions.get': (p) => library.getVersion(p.id, p.versionId),
     'versions.rollback': (p) => library.rollbackVersion(p.id, p.versionId, { acknowledgeWarnings: Boolean(p.acknowledgeWarnings) }),
     'ai.review': (p, signal) => ai.review({ ...p, signal }),
+    'ai.describe': (p, signal) => ai.describe({ ...p, signal }),
+    'store.config': () => store ? store.getConfig() : { url: null },
+    'store.connect': (p, signal) => store.connect(p, signal),
+    'store.disconnect': () => store.disconnect(),
+    'store.list': (p, signal) => store.list(p, signal),
+    'store.get': (p, signal) => store.get(p, signal),
+    'store.install': (p, signal) => store.install(p, signal),
+    'github.startImport': (p, signal) => github.startImport(p, signal),
+    'updates.check': (p, signal) => updates.check(p, signal),
+    'updates.apply': (p, signal) => updates.apply({ id: p.id, acknowledgeWarnings: Boolean(p.acknowledgeWarnings) }, signal),
+    'share.parse': (p, signal) => shares.parse({ url: p.url }, signal),
+    'share.import': (p, signal) => shares.import({ url: p.url, confirmSwitch: Boolean(p.confirmSwitch) }, signal),
     'ai.explain': (p, signal) => ai.explain({ ...p, signal }),
     'ai.followup': (p, signal) => ai.followUp({ chatId: p.chatId, question: p.question, signal }),
     'settings.setModel': async (p) => {
@@ -120,8 +133,8 @@ export function createDispatcher({ ctx, library, ai }) {
 }
 
 /** Create the Node-style webServer handler with DSH owner authentication. */
-export function createRpcHandler({ ctx, library, ai, logger = null }) {
-  const dispatch = createDispatcher({ ctx, library, ai })
+export function createRpcHandler({ ctx, library, ai, store, github, updates, shares, logger = null }) {
+  const dispatch = createDispatcher({ ctx, library, ai, store, github, updates, shares })
   return async function handler(req, res, peer) {
     res.setHeader('cache-control', 'no-store')
     if (req.method !== 'POST') {
