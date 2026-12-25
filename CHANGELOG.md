@@ -21,7 +21,7 @@ Second release: the four Skill Foundry extensions (Chinese one-line descriptions
 
 - Main plugin: 58 automated tests passing (up from 31), including Chinese-description, store, share, GitHub authorization and update-protection suites.
 - Live DSH Desktop 0.3.0-rc.5 acceptance: Chinese description single/batch, store connect → browse → install draft → update protection, share-link preview/import, GitHub one-click session → structured selection → warning gate. All temporary skills were removed afterwards.
-- Reference store: 25 automated tests passing at this point; remaining server governance/deployment tickets continue separately.
+- Reference store (separate `dsh-skill-foundry-store` repository): 36 automated tests passing — protocol, accounts/invites, SMTP email verification/reset, review/immutability/licensing, share links and landing pages, reports/governance/audit, quotas, Docker contract and SQLite+blob backup/restore.
 
 ## 0.1.0 — 2026-12-25
 
