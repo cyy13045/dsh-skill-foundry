@@ -3,14 +3,14 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { FoundryAI, getModelCatalog } from '../src/host/ai.js'
+import { FoundryAI, getModelCatalog, parseImportReviewAnswer } from '../src/host/ai.js'
 import { FoundryLibrary } from '../src/host/library.js'
 import { registerTools } from '../src/host/tools.js'
 import { parseSkillMarkdown } from '../src/host/frontmatter.js'
 
 const fields = (name, description = 'Use this skill to test an AI workflow with a concrete input and output.') => ({ name, description })
 
-async function setup({ approve = true, finishError = false, onAsk = null } = {}) {
+async function setup({ approve = true, finishError = false, onAsk = null, reviewText = null } = {}) {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), 'skill-foundry-ai-test-'))
   const library = new FoundryLibrary({ dshHome: home })
   const calls = []
@@ -27,7 +27,7 @@ async function setup({ approve = true, finishError = false, onAsk = null } = {})
               yield { type: 'finish', reason: { kind: 'error', failure: { code: 'MISSING_CREDENTIAL', message: 'No credential configured.' } } }
               return
             }
-            yield { type: 'text-delta', index: 0, text: '## Test answer\n\nGrounded in SKILL.md.' }
+            yield { type: 'text-delta', index: 0, text: reviewText ?? '## Test answer\n\nGrounded in SKILL.md.' }
             yield { type: 'usage', usage: { inputTokens: 10, outputTokens: 6, totalTokens: 16 } }
             yield { type: 'finish', reason: { kind: 'stop' } }
           })()
@@ -135,6 +135,29 @@ test('model finish errors are surfaced without writing chat history', async () =
   const created = await library.createSkill({ fields: fields('broken-ai'), body: '# Body' })
   await assert.rejects(() => ai.explain({ id: created.id }), (error) => error.code === 'AI_FAILED')
   await assert.rejects(() => ai.review({ id: created.id }), (error) => error.code === 'AI_FAILED')
+})
+
+test('automatic store import review parses strict verdicts, runs without tools, and fails closed on malformed output', async () => {
+  const parsedFence = parseImportReviewAnswer('```json\n{"verdict":"pass","summary":"Clear local checklist.","reasons":["Only local notes"]}\n```')
+  assert.equal(parsedFence.verdict, 'pass')
+  assert.equal(parsedFence.summary, 'Clear local checklist.')
+  assert.equal(parseImportReviewAnswer('not json').verdict, 'hold')
+  assert.equal(parseImportReviewAnswer('{"verdict":"allow"}').verdict, 'hold')
+
+  const reviewed = await setup({ reviewText: '{"verdict":"pass","summary":"Coherent local workflow.","reasons":["Reads one local file"]}' })
+  const draft = await reviewed.library.createDraft({ content: '---\nname: store-candidate\ndescription: Summarize one local note into a checklist.\n---\n\n# Task\n\nSummarize a note.' })
+  await reviewed.library.putFile(draft.id, 'references/helper.py', Buffer.from('print("helper")'))
+  await reviewed.library.putFile(draft.id, '.env', Buffer.from('TOKEN=secret'))
+  const result = await reviewed.ai.reviewForImport({ id: draft.id, locale: 'zh' })
+  assert.equal(result.verdict, 'pass')
+  assert.equal(result.automatic, true)
+  assert.match(result.report, /Coherent local workflow/)
+  assert.equal(reviewed.calls.at(-1).tools.length, 0)
+  assert.match(reviewed.calls.at(-1).system, /不可信|untrusted/i)
+  assert.match(reviewed.calls.at(-1).system, /JSON/)
+  assert.ok(result.context.included.some((item) => item.path === 'references/helper.py'), 'text attachments are reviewed automatically')
+  assert.ok(!reviewed.calls.at(-1).messages[0].content[0].text.includes('TOKEN=secret'), 'secret files are excluded')
+  assert.equal((await reviewed.library.get(draft.id)).state, 'draft')
 })
 
 test('AI tools cover template, list, read, search, validate, draft create/update', async () => {

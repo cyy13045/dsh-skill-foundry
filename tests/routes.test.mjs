@@ -94,3 +94,18 @@ test('bulk reports partial failures with structured errors and the health resour
   assert.equal(health.status, 200)
   assert.equal((await health.json()).ok, true)
 })
+
+test('store policy and install routes delegate to store policy settings', async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'skill-foundry-store-route-'))
+  const library = new FoundryLibrary({ dshHome: home })
+  const calls = []
+  const store = {
+    getConfig: async () => ({ url: null, trusted: false, autoAiReview: false }),
+    setPolicy: async (payload) => { calls.push(payload); return { url: null, trusted: false, autoAiReview: payload.autoAiReview } },
+  }
+  const handler = createRpcHandler({ ctx: {}, library, ai: {}, store })
+  const res = await call(handler, { body: { action: 'store.setPolicy', payload: { autoAiReview: true } } })
+  assert.equal(res.status, 200)
+  assert.equal(res.json().data.autoAiReview, true)
+  assert.deepEqual(calls, [{ autoAiReview: true }])
+})

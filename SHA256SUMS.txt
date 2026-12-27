@@ -1,1 +1,1 @@
-ef1f60bf0ab0bcb166672d5f6b2e70e3828e02d9d357749ecc39eebff33676d9  dsh-skill-foundry-0.2.2.tgz
+4c7233e3f41a7d19f41560dbf5a2dd5687843c1e801dd7e172270abee142e919  dsh-skill-foundry-0.3.0.tgz

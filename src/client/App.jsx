@@ -591,7 +591,7 @@ export function App(props) {
 
       <div className="sf-body">
         {storeOpen ? (
-          <StoreView t={t} locale={locale} onBack={() => setStoreOpen(false)} onInstalled={async (draft) => { setStoreOpen(false); setEditing(null); select(draft.id); setDetail(draft); setTab('overview'); await refreshListing() }} notify={notify}/>
+          <StoreView t={t} locale={locale} onBack={() => setStoreOpen(false)} onInstalled={async () => { await refreshListing() }} onOpenSkill={(record) => { setStoreOpen(false); setEditing(null); select(record.id); setDetail(record); setTab('overview'); void refreshListing() }} notify={notify}/>
         ) : editing ? (
           <Editor key={`${editing.mode}-${detail?.id ?? 'new'}`} t={t} detail={editing.mode === 'new' ? null : detail} template={boot.template?.template ?? ''} onSaved={onEditorSaved} onBack={() => setEditing(null)} notify={notify}/>
         ) : (

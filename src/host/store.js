@@ -45,8 +45,9 @@ function combineSignals(signal, timeoutMs) {
 }
 
 export class FoundryStore {
-  constructor({ library, fetchImpl = globalThis.fetch, now = () => new Date(), idGenerator = () => randomUUID() } = {}) {
+  constructor({ library, ai = null, fetchImpl = globalThis.fetch, now = () => new Date(), idGenerator = () => randomUUID() } = {}) {
     this.library = library
+    this.ai = ai
     this.fetch = fetchImpl
     this.now = now
     this.idGenerator = idGenerator
@@ -111,19 +112,30 @@ export class FoundryStore {
 
   async getConfig() {
     const settings = await this.library.getSettings()
-    return { url: settings.storeUrl ?? null }
+    const url = settings.storeUrl ?? null
+    const trustedStores = settings.trustedStores ?? []
+    return { url, trusted: Boolean(url && trustedStores.includes(url)), trustedStores, autoAiReview: settings.autoAiReview === true }
   }
 
-  async connect({ url } = {}, signal) {
+  async setPolicy({ storeUrl, trusted, autoAiReview } = {}) {
+    const normalizedUrl = storeUrl !== undefined ? localStore(storeUrl) : undefined
+    const settings = await this.library.setStorePolicy({ storeUrl: normalizedUrl, trusted, autoAiReview })
+    const url = settings.storeUrl ?? null
+    return { url, trusted: Boolean(url && settings.trustedStores.includes(url)), trustedStores: settings.trustedStores, autoAiReview: settings.autoAiReview }
+  }
+
+  async connect({ url, trusted } = {}, signal) {
     const base = localStore(url)
+    if (trusted !== undefined && typeof trusted !== 'boolean') throw new AppError('STORE_POLICY_INVALID', 'Store trust must be a boolean.', { status: 422 })
     const discovery = await this._discover(base, signal)
     await this.library.setStoreUrl(base)
-    return { url: base, discovery }
+    if (trusted !== undefined) await this.library.setStorePolicy({ storeUrl: base, trusted })
+    return { ...(await this.getConfig()), discovery }
   }
 
   async disconnect() {
     await this.library.setStoreUrl(null)
-    return { url: null }
+    return this.getConfig()
   }
 
   async _base() {
@@ -188,7 +200,8 @@ export class FoundryStore {
     }
   }
 
-  async install({ id, version } = {}, signal) {
+  async install({ id, version, locale = 'zh' } = {}, signal) {
+    const settings = await this.library.getSettings()
     const { bytes, detail, meta, base, source } = await this.downloadVersion({ id, version }, signal)
     const draft = await this.library.importSkillArchive(bytes, {
       importedFrom: 'store',
@@ -199,6 +212,65 @@ export class FoundryStore {
       await this.library.deleteRecord(draft.id, { permanent: true })
       throw new AppError('STORE_PACKAGE_MISMATCH', 'The downloaded package name does not match the store catalog.', { status: 422 })
     }
-    return { draft, version: { ...meta, downloadUrl: undefined }, store: { url: base, name: (await this._discover(base, signal)).name } }
+    const trusted = (settings.trustedStores ?? []).includes(base)
+    const autoReview = settings.autoAiReview === true
+    let review = null
+    let reviewFailed = false
+    if (autoReview) {
+      if (this.ai?.reviewForImport) {
+        try {
+          review = await this.ai.reviewForImport({ id: draft.id, locale, signal })
+        } catch (error) {
+          if (signal?.aborted || error?.code === 'AI_ABORTED') throw error
+          reviewFailed = true
+          review = { verdict: 'hold', summary: String(error?.message ?? error).slice(0, 300), reasons: [], report: '', error: { code: error?.code ?? 'AI_FAILED', message: String(error?.message ?? error).slice(0, 300) } }
+        }
+      } else {
+        reviewFailed = true
+        review = { verdict: 'hold', summary: 'Automatic AI review is not available.', reasons: [], report: '', error: { code: 'NO_MODEL', message: 'Automatic AI review is not available.' } }
+      }
+    }
+
+    const errorCount = Array.isArray(draft.validation.errors) ? draft.validation.errors.length : (draft.validation.errorCount ?? 0)
+    const warningCount = Array.isArray(draft.validation.warnings) ? draft.validation.warnings.length : (draft.validation.warningCount ?? 0)
+    const hasErrors = errorCount > 0
+    const hasWarnings = warningCount > 0
+    const reviewPassed = !autoReview || review?.verdict === 'pass'
+
+    const canPublish = (trusted || autoReview) && !hasErrors && (trusted || !hasWarnings) && reviewPassed
+    let outcome = 'draft_untrusted'
+    let publishError = null
+    let current = draft
+    if (canPublish) {
+      try {
+        current = await this.library.publishDraft(draft.id, { replace: false, acknowledgeWarnings: trusted })
+        outcome = review ? 'enabled_reviewed' : 'enabled_trusted'
+      } catch (error) {
+        if (signal?.aborted) throw error
+        publishError = { code: error?.code ?? 'PUBLISH_FAILED', message: String(error?.message ?? error).slice(0, 300) }
+        current = await this.library.get(draft.id)
+        outcome = error?.code === 'NAME_CONFLICT' ? 'draft_conflict' : error?.code === 'VALIDATION_FAILED' ? 'draft_validation' : error?.code === 'WARNINGS_NEED_ACK' ? 'draft_warnings' : 'draft_publish_failed'
+      }
+    } else if (reviewFailed) {
+      outcome = 'draft_review_failed'
+    } else if (hasErrors) {
+      outcome = 'draft_validation'
+    } else if (review && review.verdict === 'reject') {
+      outcome = 'draft_review_reject'
+    } else if (review && (review.verdict !== 'pass' || hasWarnings)) {
+      outcome = review.verdict === 'pass' && hasWarnings ? 'draft_warnings' : 'draft_review_hold'
+    }
+    return {
+      draft: current,
+      skill: current,
+      enabled: current.state === 'active',
+      trusted,
+      autoReview,
+      outcome,
+      review,
+      ...(publishError ? { publishError } : {}),
+      version: { ...meta, downloadUrl: undefined },
+      store: { url: base, name: (await this._discover(base, signal)).name },
+    }
   }
 }

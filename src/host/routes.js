@@ -5,7 +5,7 @@ import { composeSkillMarkdown, parseSkillMarkdown } from './frontmatter.js'
 import { validateSkill } from './validation.js'
 
 const MAX_BODY_BYTES = 64 * 1024 * 1024
-const PLUGIN_VERSION = '0.2.2'
+const PLUGIN_VERSION = '0.3.0'
 
 function reply(res, status, payload, extraHeaders = {}) {
   if (res.writableEnded) return
@@ -79,6 +79,7 @@ export function createDispatcher({ ctx, library, ai, store, github, updates, sha
     'store.config': () => store ? store.getConfig() : { url: null },
     'store.connect': (p, signal) => store.connect(p, signal),
     'store.disconnect': () => store.disconnect(),
+    'store.setPolicy': (p) => store.setPolicy(p),
     'store.list': (p, signal) => store.list(p, signal),
     'store.get': (p, signal) => store.get(p, signal),
     'store.install': (p, signal) => store.install(p, signal),

@@ -37,7 +37,7 @@ Skill Foundry makes the lifecycle explicit: **draft → review → publish → s
 
 **Share without losing control.** Export one published skill as a portable ZIP. Import skill ZIPs as drafts. Back up and restore the whole library with per-item **keep / replace / rename** conflict decisions. Replacements go through the recycle bin after an automatic local backup; invalid archived skills are isolated as drafts, never silently activated.
 
-**Describe and import with control.** Ask the current model for a Chinese one-line description — one skill or a batch of up to 20 — then review, edit and accept each candidate; the old description stays in version history. Connect a Skill Foundry store by URL to browse and install fixed versions as drafts, or paste a fixed-version share link. GitHub import pins a public commit, opens a dedicated DSH session, and asks you to pick each skill in a structured question. Source provenance powers manual update checks, and local edits are never overwritten.
+**Describe and import with control.** Ask the current model for a Chinese one-line description — one skill or a batch of up to 20 — then review, edit and accept each candidate; the old description stays in version history. In the skill marketplace, mark individual store URLs as trusted for direct enablement without manual publishing, or enable automatic AI review. Untrusted imports also stay on the marketplace page with their outcome and review report; nothing jumps to a draft detail view unless you click **View skill**. Share links still preview fixed versions, and GitHub import pins a public commit and asks you to pick each skill in a structured question. Source provenance powers manual update checks, and local edits are never overwritten.
 
 ## How it works
 
@@ -57,24 +57,32 @@ AI can read, explain, review and work on drafts. AI-originated writes start in d
    - **npm package name:** `dsh-skill-foundry`
    - **GitHub address:** `https://github.com/cyy13045/dsh-skill-foundry`
 
-3. For the **npm package name**, choose **Custom URL** (自定义地址) as the install source and enter `https://registry.npmjs.org` (the official npm registry). The public mirror was not synced to 0.2.2 at release time. Click **Install** (安装), enable **Skill Foundry** if DSH asks, then open **技能工坊** in the left sidebar. If GitHub is unreachable, use a working proxy or choose the npm package instead.
+3. For the **npm package name**, choose **Custom URL** (自定义地址) as the install source and enter `https://registry.npmjs.org` (the official npm registry). Some public mirrors sync slowly; use the official URL if an install cannot resolve the package. Click **Install** (安装), enable **Skill Foundry** if DSH asks, then open **技能工坊** in the left sidebar. If GitHub is unreachable, use a working proxy or choose the npm package instead.
 
-The npm package is the versioned release and is recommended for normal use. The GitHub address installs the default branch directly; its committed `dist/` is ready to load, so pnpm does not need to run package build scripts. The two sources are alternatives: uninstall the other copy before switching sources if DSH reports that the plugin is already installed. If the npm source was used earlier, remove its install configuration in DSH before choosing the GitHub address.
+The npm package name installs the latest version published to the npm registry (v0.2.2 at the v0.3.0 release). For v0.3.0 store trust and automatic AI review, use the **GitHub address** or the **v0.3.0 release tarball** below. GitHub installs the default branch directly; its committed `dist/` is ready to load, so pnpm does not need to run package build scripts. The two sources are alternatives: uninstall the other copy before switching sources if DSH reports that the plugin is already installed. If the npm source was used earlier, remove its install configuration in DSH before choosing the GitHub address.
+
+### Marketplace trust and automatic review
+
+Open **Skill marketplace (技能市场)**:
+
+- **Trust this store (信任当前商店)** saves trust for that exact store URL. Trusted imports enable directly without a manual draft publish; deterministic blocking errors and name conflicts still stay drafts, and store installs never overwrite existing skills.
+- **Automatic AI review on store import** reviews non-sensitive package text with your selected DSH model and no tools. Untrusted stores auto-enable only a `pass` result with zero rule errors and zero rule warnings. If the model is uncertain, rejects the skill, returns malformed output, or fails, the skill stays an unenabled draft.
+- Both trusted and untrusted results are summarized **in the marketplace page**. Use **View skill** only when you want to open that item.
 
 ### Install from a release tarball
 
-1. Download `dsh-skill-foundry-0.2.2.tgz` and `SHA256SUMS.txt` from [Releases](https://github.com/cyy13045/dsh-skill-foundry/releases/latest).
+1. Download `dsh-skill-foundry-0.3.0.tgz` and `SHA256SUMS.txt` from [Releases](https://github.com/cyy13045/dsh-skill-foundry/releases/latest).
 2. Verify the download (PowerShell):
 
    ```powershell
-   Get-FileHash .\dsh-skill-foundry-0.2.2.tgz -Algorithm SHA256
+   Get-FileHash .\dsh-skill-foundry-0.3.0.tgz -Algorithm SHA256
    ```
 
    The result should match the hash in `SHA256SUMS.txt`.
 3. In **Plugins → Add plugin**, enter the absolute path of the downloaded `.tgz` file. Alternatively, install it into your **desktop** profile from a terminal:
 
    ```sh
-   dsh plugin --profile desktop add ./dsh-skill-foundry-0.2.2.tgz
+   dsh plugin --profile desktop add ./dsh-skill-foundry-0.3.0.tgz
    ```
 
 4. Reload DSH Desktop and open **技能工坊** in the left sidebar.
@@ -89,19 +97,20 @@ Install the newer npm version or GitHub address through **Plugins → Add plugin
 
 | Scope | Result |
 |---|---|
-| **Windows · DSH Desktop 0.4.0-rc.1 · Add plugin** | **Install acceptance for 0.2.2:** the GitHub address and npm package name are installed through the plugin manager and the enabled plugin loads as active with the workbench usable. Details are recorded in the release notes. |
+| **Windows · DSH Desktop 0.4.0-rc.1 · v0.3.0 store import** | **Live policy acceptance:** against a temporary localhost store, an untrusted store without AI review saved a draft without leaving the page; marking the store trusted enabled `sf-accept-trusted` immediately; untrusting it and enabling automatic AI review ran the configured model, returned `pass` and auto-enabled `sf-accept-ai`, showing the full Markdown report on the store page. All test skills were permanently removed and the original store (`https://skillstore.cyy123.top`), 33 native entries and settings were restored. |
+| **Windows · DSH Desktop 0.4.0-rc.1 · Add plugin** | **Earlier install acceptance for 0.2.2:** the GitHub address and npm package name are installed through the plugin manager and the enabled plugin loads as active with the workbench usable. |
 | **Windows · DSH Desktop 0.4.0-rc.1 · desktop profile** | **Earlier live acceptance:** plugin loaded and active, sidebar workbench rendered with 40 skills listed, and switching to `browser-skill` loaded its details and rendered the content preview. This run did not re-run AI calls or modify skills. |
 | **Windows · DSH Desktop 0.3.0-rc.5 · desktop profile (previous release)** | **Earlier live acceptance:** a test skill went through draft → publish → native DSH discovery → disable → enable → recycle bin → permanent delete, and AI explanation plus a follow-up ran on the configured model. The test skill was removed afterward. |
-| **Automated suite** | **59 tests passing:** library, versions, archives, path and security regressions, AI tools and approval, RPC checks, bilingual key parity, package installability, plus Chinese-description, store, share, GitHub authorization and update-protection suites. |
+| **Automated suite** | **66 tests passing:** library, versions, archives, path and security regressions, AI tools and approval, RPC checks, bilingual key parity, package installability, plus Chinese-description, store trust/auto-review, share, GitHub authorization and update-protection suites. |
 | **macOS / Linux, other DSH versions** | Designed for, but **not runtime-verified** in this release. |
 | **Browser automation of every dialog and restore scenario** | Not all covered end-to-end; core domain, security and RPC boundaries are covered by tests. See [Architecture](docs/ARCHITECTURE.md). |
 
 ## Privacy and limits
 
 - **Local-first.** No account, cloud sync or separate app. Backups can contain private attachments; treat them accordingly.
-- **AI is opt-in per request.** Asking AI sends selected skill text to the model configured in DSH and consumes that provider's quota. Sensitive-named and binary optional files are skipped, and secret-like values are redacted; pattern matching is a safeguard, not a guarantee.
+- **AI is opt-in per request.** Manual AI features and the explicit **Automatic AI review on store import** setting send selected skill text to the model configured in DSH and consume that provider's quota. Sensitive-named and binary optional files are skipped, and secret-like values are redacted; pattern matching is a safeguard, not a guarantee. Automatic review remains fallible and uses `pass` as one condition for auto-enablement.
 - **Validation is not a safety certificate.** It reduces common mistakes; it does not prove a skill is safe. Skill Foundry never executes skill scripts. AI answers are advisory and can be wrong.
-- **Scope of v0.2.2.** The marketplace is opt-in with no default store; accounts, review and hosting live in the separate reference store, not in this plugin. There is still no cloud sync or script execution sandbox.
+- **Scope of v0.3.0.** The marketplace is opt-in with no default store; accounts, review and hosting live in the separate reference store, not in this plugin. There is still no cloud sync or script execution sandbox.
 - **Agent Skills standard.** Templates follow the portable layout: one directory with a root `SKILL.md`, YAML frontmatter, a trigger-oriented description and optional references. DSH-specific behavior stays at the integration boundary. See the [authoring guide](docs/authoring-guide.en.md) ([中文](docs/authoring-guide.zh.md)).
 
 Read [SECURITY.md](SECURITY.md) for the full trust model and private vulnerability reporting.

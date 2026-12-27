@@ -20,7 +20,7 @@ export function apply(ctx) {
   const library = new FoundryLibrary({ dshHome: resolveDshHome(process.env) })
   library.readonly = new ReadonlySkills(ctx, { skillsRoot: library.skillsRoot })
   const ai = new FoundryAI(ctx, library)
-  const store = new FoundryStore({ library })
+  const store = new FoundryStore({ library, ai })
   const github = new FoundryGitHub({ library, ctx })
   const updates = new FoundryUpdates({ library, store, github })
   const shares = new FoundryShares({ library, store })

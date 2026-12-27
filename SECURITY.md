@@ -4,7 +4,7 @@
 
 Please report suspected vulnerabilities privately using GitHub's **Report a vulnerability** form on the Security tab of [cyy13045/dsh-skill-foundry](https://github.com/cyy13045/dsh-skill-foundry/security/advisories/new). Include the release/commit, DSH version, steps to reproduce, and the minimum data needed. Do not open a public issue for an exploitable problem and do not include real API keys, private skills, or personal backup archives. This is a community release maintained on a best-effort basis; there is no paid response SLA. We aim to acknowledge a private report within a few days and coordinate disclosure after a fix is available.
 
-Supported for security fixes: the latest 0.2.x release on DSH 0.4.x. Earlier DSH versions are outside this release.
+Supported for security fixes: the latest 0.3.x release on DSH 0.4.x. Earlier DSH versions are outside this release.
 
 ## What the plugin protects
 
@@ -12,6 +12,7 @@ Supported for security fixes: the latest 0.2.x release on DSH 0.4.x. Earlier DSH
 - Skill files and archives: paths are relative, traverse checks reject absolute/`..`/drive/colon names, archive extraction is in memory with entry, expansion and size limits, and known symlink/junction escapes are rejected when reading or writing managed files. Skill snapshots do not follow symlinks and skip `.git`, `node_modules`, symlinks and oversized files. Rollback reconciles managed files in place to preserve skipped local data.
 - Publication: replacing an existing skill preflights both directory and flat target names before moving the old skill. Failed writes attempt to return the old skill. Restore preview detects logical-name and path collisions, refuses untracked or ambiguous replace, and writes a complete pre-restore backup first. Backup items that fail blocking validation are quarantined as drafts.
 - Human decisions: ordinary UI calls are made by the owner directly. In the AI tool surface, create/update may touch only drafts. Publish, enable/disable and recycle/permanent delete require the live parent conversation's `userQuestions` approval. A tool call from a subagent, denied approval, absent answerer or aborted request fails closed. Publish confirmation hashes every draft file, so a concurrent attachment change invalidates approval. These are guardrails against accidental or prompt-induced self-approval, not a substitute for reading what you approve.
+- Store trust is an explicit per-URL setting controlled by the owner in the workbench. A trusted store bypasses manual draft publishing, not archive digest checks, blocking validation errors or name-conflict protection. Automatic AI review is a separate opt-in setting; its model call has no tools and any non-pass, malformed or failed result stays a draft.
 - AI data: review/explanation starts from the configured DSH model. The server selects the context, skips sensitive-named and binary optional files, redacts secret-like values, wraps untrusted skill text with nonce markers, and calls the model without tools. AI read/search/list tool results also pass through redaction. Rendered model output is sanitized before insertion as HTML; it is never executed.
 
 ## Limits you should understand

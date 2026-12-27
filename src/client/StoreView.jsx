@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { errorText, formatDate, rpc } from './api.js'
 import { Icon } from './icons.jsx'
+import { Markdown } from './markdown.jsx'
 import { Badge, Button, EmptyState, Modal, Notice, Spinner } from './primitives.jsx'
 
 function localText(item, locale) {
@@ -12,13 +13,16 @@ function localText(item, locale) {
   }
 }
 
-function StoreDetail({ t, locale, detail, installing, onClose, onInstall }) {
+function StoreDetail({ t, locale, detail, installing, trusted, autoReview, onClose, onInstall }) {
   const local = localText(detail, locale)
   const latest = detail.latestVersion ?? detail.versions?.find((item) => item.version === detail.version) ?? {}
+  const installLabel = trusted
+    ? (autoReview ? t('store.install.trustedReview') : t('store.install.trusted'))
+    : (autoReview ? t('store.install.review') : t('store.install'))
   return (
     <Modal title={local.name || detail.name} onClose={installing ? undefined : onClose} width="760px" className="sf-store-detail" footer={<>
       <Button onClick={onClose} disabled={installing}>{t('store.close')}</Button>
-      <Button variant="primary" icon="download" busy={installing} onClick={() => onInstall(detail)}>{t('store.install')}</Button>
+      <Button variant="primary" icon="download" busy={installing} onClick={() => onInstall(detail)}>{installLabel}</Button>
     </>}>
       <div className="sf-store-detail-top">
         <Badge tone="accent">{t('store.version', { version: latest.version ?? '—' })}</Badge>
@@ -40,12 +44,54 @@ function StoreDetail({ t, locale, detail, installing, onClose, onInstall }) {
           <div>{detail.versions.map((item) => <span key={item.version} className={`sf-store-version ${item.version === latest.version ? 'is-current' : ''}`}>{item.version}</span>)}</div>
         </div>
       ) : null}
-      <Notice tone="neutral" icon="shield">{t('store.installNote')}</Notice>
+      <Notice tone="neutral" icon="shield">{t(trusted ? 'store.installNote.trusted' : autoReview ? 'store.installNote.review' : 'store.installNote.untrusted')}</Notice>
     </Modal>
   )
 }
 
-export function StoreView({ t, locale, onBack, onInstalled, notify }) {
+const OUTCOME_TITLE_KEY = {
+  enabled_trusted: 'store.result.enabledTrusted',
+  enabled_reviewed: 'store.result.enabledReviewed',
+  draft_untrusted: 'store.result.draftUntrusted',
+  draft_validation: 'store.result.draftValidation',
+  draft_warnings: 'store.result.draftWarnings',
+  draft_conflict: 'store.result.draftConflict',
+  draft_publish_failed: 'store.result.draftPublishFailed',
+  draft_review_hold: 'store.result.reviewHold',
+  draft_review_reject: 'store.result.reviewReject',
+  draft_review_failed: 'store.result.reviewFailed',
+}
+
+function ImportResult({ result, t, onOpen, onDismiss }) {
+  if (!result) return null
+  const record = result.skill ?? result.draft
+  const title = t(OUTCOME_TITLE_KEY[result.outcome] ?? 'store.result.draftUntrusted')
+  const tone = result.enabled ? 'success' : result.outcome === 'draft_review_reject' || result.outcome === 'draft_conflict' ? 'warn' : 'accent'
+  return (
+    <section className={`sf-store-import-result ${result.enabled ? 'is-enabled' : 'is-draft'}`} aria-live="polite">
+      <div className="sf-store-import-result-head">
+        <Icon name={result.enabled ? 'checkCircle' : 'shield'} size={18}/>
+        <div><strong>{title}</strong><span>{record?.name}{result.version?.version ? ` · ${t('store.version', { version: result.version.version })}` : ''}</span></div>
+        <Badge tone={tone}>{t(result.enabled ? 'state.active' : 'state.draft')}</Badge>
+      </div>
+      <p>{t((OUTCOME_TITLE_KEY[result.outcome] ?? 'store.result.draftUntrusted').replace('.result.', '.resultBody.'))}</p>
+      {result.review?.summary && !result.review?.error ? <p className="sf-store-review-summary">{result.review.summary}</p> : null}
+      {(record?.validation?.errorCount ?? record?.validation?.errors?.length ?? 0) || (record?.validation?.warningCount ?? record?.validation?.warnings?.length ?? 0) ? (
+        <div className="sf-store-card-meta">
+          {(record.validation.errorCount ?? record.validation.errors?.length ?? 0) ? <Badge tone="warn">{t('row.errors', { n: record.validation.errorCount ?? record.validation.errors.length })}</Badge> : null}
+          {(record.validation.warningCount ?? record.validation.warnings?.length ?? 0) ? <Badge tone="warn">{t('row.warnings', { n: record.validation.warningCount ?? record.validation.warnings.length })}</Badge> : null}
+        </div>
+      ) : null}
+      {result.review?.report ? <details className="sf-store-review-details"><summary>{t('store.result.report')}</summary><Markdown source={result.review.report}/></details> : null}
+      <div className="sf-store-import-result-actions">
+        <Button size="sm" icon="eye" onClick={() => onOpen?.(record)}>{t('store.result.open')}</Button>
+        <Button size="sm" variant="ghost" onClick={onDismiss}>{t('store.close')}</Button>
+      </div>
+    </section>
+  )
+}
+
+export function StoreView({ t, locale, onBack, onInstalled, onOpenSkill, notify }) {
   const [config, setConfig] = useState(null)
   const [urlInput, setUrlInput] = useState('')
   const [discovery, setDiscovery] = useState(null)
@@ -58,7 +104,36 @@ export function StoreView({ t, locale, onBack, onInstalled, notify }) {
   const [selected, setSelected] = useState(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [installing, setInstalling] = useState(false)
+  const [policySaving, setPolicySaving] = useState(false)
+  const [trustOnConnect, setTrustOnConnect] = useState(false)
+  const [lastImport, setLastImport] = useState(null)
   const requestRef = useRef(0)
+
+  const updatePolicy = async (patch) => {
+    if (policySaving) return
+    setPolicySaving(true); setError('')
+    try { setConfig(await rpc('store.setPolicy', patch)) }
+    catch (err) { notify('error', errorText(t, err)) }
+    finally { setPolicySaving(false) }
+  }
+
+  const policyHint = config?.trusted
+    ? t(config.autoAiReview ? 'store.policyHint.trustedAuto' : 'store.policyHint.trusted')
+    : t(config?.autoAiReview ? 'store.policyHint.untrustedAuto' : 'store.policyHint.untrusted')
+
+  const policyPanel = (connected) => (
+    <div className="sf-store-policy-card">
+      <div className="sf-store-policy-options">
+        {connected ? (
+          <label className="sf-store-policy-option"><input type="checkbox" checked={Boolean(config.trusted)} disabled={policySaving || installing} onChange={(event) => updatePolicy({ storeUrl: config.url, trusted: event.target.checked })}/><span><strong>{t('store.trustStore')}</strong><small>{t('store.trustStoreHint')}</small></span></label>
+        ) : (
+          <label className="sf-store-policy-option"><input type="checkbox" checked={trustOnConnect} onChange={(event) => setTrustOnConnect(event.target.checked)}/><span><strong>{t('store.trustOnConnect')}</strong><small>{t('store.trustStoreHint')}</small></span></label>
+        )}
+        <label className="sf-store-policy-option"><input type="checkbox" checked={Boolean(config?.autoAiReview)} disabled={policySaving || installing} onChange={(event) => updatePolicy({ autoAiReview: event.target.checked })}/><span><strong>{t('store.autoAiReview')}</strong><small>{t('store.autoAiReviewHint')}</small></span></label>
+      </div>
+      {connected ? <p className="sf-store-policy-summary">{policyHint}</p> : null}
+    </div>
+  )
 
   const load = async (cursor = '', append = false) => {
     const token = ++requestRef.current
@@ -88,8 +163,9 @@ export function StoreView({ t, locale, onBack, onInstalled, notify }) {
     if (connecting || !urlInput.trim()) return
     setConnecting(true); setError('')
     try {
-      const result = await rpc('store.connect', { url: urlInput.trim() })
-      setConfig({ url: result.url }); setDiscovery(result.discovery); setUrlInput(result.url)
+      const result = await rpc('store.connect', { url: urlInput.trim(), ...(trustOnConnect ? { trusted: true } : {}) })
+      setConfig({ url: result.url, trusted: result.trusted, trustedStores: result.trustedStores, autoAiReview: result.autoAiReview }); setDiscovery(result.discovery); setUrlInput(result.url)
+      setTrustOnConnect(false)
       notify('success', t('store.configSaved'))
       await load()
     } catch (err) { setError(errorText(t, err)) } finally { setConnecting(false) }
@@ -101,7 +177,7 @@ export function StoreView({ t, locale, onBack, onInstalled, notify }) {
     try {
       await rpc('store.disconnect')
       requestRef.current += 1
-      setConfig({ url: null }); setUrlInput(''); setDiscovery(null); setItems([]); setNextCursor(null)
+      setConfig({ url: null, trusted: false, trustedStores: config.trustedStores ?? [], autoAiReview: config.autoAiReview === true }); setUrlInput(''); setDiscovery(null); setItems([]); setNextCursor(null)
       notify('success', t('store.disconnected'))
     } catch (err) { setError(errorText(t, err)) } finally { setConnecting(false) }
   }
@@ -133,10 +209,11 @@ export function StoreView({ t, locale, onBack, onInstalled, notify }) {
     if (installing) return
     setInstalling(true); setError('')
     try {
-      const result = await rpc('store.install', { id: detail.id, version: detail.latestVersion?.version })
+      const result = await rpc('store.install', { id: detail.id, version: detail.latestVersion?.version, locale })
       setSelected(null)
-      notify('success', t('store.installed'))
-      onInstalled?.(result.draft)
+      setLastImport(result)
+      notify(result.enabled ? 'success' : 'info', t(OUTCOME_TITLE_KEY[result.outcome] ?? 'store.installed'))
+      onInstalled?.(result.skill ?? result.draft, result)
     } catch (err) { setError(errorText(t, err)) } finally { setInstalling(false) }
   }
 
@@ -153,6 +230,7 @@ export function StoreView({ t, locale, onBack, onInstalled, notify }) {
             <input data-autofocus type="url" value={urlInput} onChange={(event) => setUrlInput(event.target.value)} placeholder={t('store.addressPlaceholder')} aria-label={t('store.address')} spellCheck="false" onKeyDown={(event) => { if (event.key === 'Enter') void connect() }}/>
             <Button variant="primary" icon="globe" busy={connecting} disabled={!urlInput.trim()} onClick={connect}>{connecting ? t('store.connecting') : t('store.connect')}</Button>
           </div>
+          {policyPanel(false)}
           <p className="sf-fineprint">{t('store.noDefault')}</p>
           {error ? <Notice tone="error" icon="alert">{error}</Notice> : null}
         </div>
@@ -175,6 +253,8 @@ export function StoreView({ t, locale, onBack, onInstalled, notify }) {
         </div>
       </div>
       <p className="sf-store-lede">{t('store.subtitle')}</p>
+      {policyPanel(true)}
+      <ImportResult result={lastImport} t={t} onOpen={(record) => onOpenSkill?.(record)} onDismiss={() => setLastImport(null)}/>
       {error ? <Notice tone="error" icon="alert">{error}</Notice> : null}
       <div className="sf-store-filters">
         <label className="sf-store-search"><Icon name="search" size={15}/><input value={filters.q} onChange={(event) => setFilters((old) => ({ ...old, q: event.target.value }))} onKeyDown={(event) => { if (event.key === 'Enter') applyFilters({}) }} placeholder={t('store.searchPlaceholder')} aria-label={t('store.search')} spellCheck="false"/><Button size="sm" variant="primary" onClick={() => applyFilters({})} busy={loading}>{t('store.search')}</Button></label>
@@ -205,7 +285,7 @@ export function StoreView({ t, locale, onBack, onInstalled, notify }) {
         </div>
       )}
       {nextCursor ? <div className="sf-store-more"><Button icon="chevronDown" onClick={() => load(nextCursor, true)} busy={loading}>{t('store.loadMore')}</Button></div> : null}
-      {selected ? <StoreDetail t={t} locale={locale} detail={selected} installing={installing} onClose={() => setSelected(null)} onInstall={install}/> : null}
+      {selected ? <StoreDetail t={t} locale={locale} detail={selected} installing={installing} trusted={config.trusted} autoReview={config.autoAiReview} onClose={() => setSelected(null)} onInstall={install}/> : null}
     </div>
   )
 }

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0 — 2026-12-28
+
+Store imports now follow per-store trust and optional automatic AI review, and never force navigation away from the marketplace.
+
+### Added
+
+- **Per-store trust setting** — saved by normalized store URL. A trusted store publishes and enables clean imports directly without a manual publish step. Blocking rule errors and name conflicts stay drafts and never replace existing skills automatically.
+- **Automatic AI review setting** — optional on store imports. It uses the selected DSH model with no tools, includes non-sensitive text attachments with secret/binary filtering, and requires a strict `pass` verdict. Untrusted stores also require zero rule warnings before automatic enablement; trusted stores allow non-blocking warnings. Held, rejected, malformed or failed reviews remain unenabled drafts with the result and report shown in place.
+
+### Changed
+
+- **No forced draft-page navigation** — untrusted imports without auto review remain drafts in the library, and every store install result appears in a panel on the marketplace page. The user jumps to the skill only by clicking **View skill**.
+- Disconnecting or reconnecting a store without changing its trust checkbox preserves previously saved trust.
+
+### Verification
+
+- 66 automated tests passing, including policy combinations, reconnect behavior, conflict protection, model failure fallback, attachment context, strict JSON parsing and RPC policy routing.
+- Live DSH Desktop 0.4.0-rc.1 acceptance with a temporary localhost store and the configured DSH model: untrusted import saved a draft and stayed on the marketplace; trusted import enabled immediately and entered DSH's available skill catalog; untrusted automatic AI review returned `pass`, enabled the skill and rendered the full Markdown report on the store page. Test skills were permanently deleted and the original store, 33 native entries and settings were restored.
+
 ## 0.2.2 — 2026-12-28
 
 Direct installation from DSH's **Plugins → Add plugin** dialog using either the npm package name or the GitHub repository address.

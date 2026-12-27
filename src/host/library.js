@@ -40,7 +40,21 @@ const BACKUP_FORMAT = 'dsh-skill-foundry-backup'
 const BACKUP_VERSION = 1
 
 function emptyState() {
-  return { version: 1, published: {}, drafts: {}, readonlyMeta: {}, settings: { model: null, storeUrl: null } }
+  return { version: 1, published: {}, drafts: {}, readonlyMeta: {}, settings: { model: null, storeUrl: null, trustedStores: [], autoAiReview: false } }
+}
+
+function normalizedTrustedStores(value) {
+  if (!Array.isArray(value)) return []
+  return [...new Set(value.filter((url) => typeof url === 'string' && url.trim()).map((url) => url.trim()))].slice(0, 100)
+}
+
+function settingsProjection(settings = {}) {
+  return {
+    model: settings.model ?? null,
+    storeUrl: settings.storeUrl ?? null,
+    trustedStores: normalizedTrustedStores(settings.trustedStores),
+    autoAiReview: settings.autoAiReview === true,
+  }
 }
 
 function normalizeTags(tags) {
@@ -109,7 +123,7 @@ export class FoundryLibrary {
           published: loaded.published && typeof loaded.published === 'object' ? loaded.published : {},
           drafts: loaded.drafts && typeof loaded.drafts === 'object' ? loaded.drafts : {},
           readonlyMeta: loaded.readonlyMeta && typeof loaded.readonlyMeta === 'object' ? loaded.readonlyMeta : {},
-          settings: { model: null, ...(loaded.settings ?? {}) },
+          settings: settingsProjection(loaded.settings),
         }
       }
     } catch (error) {
@@ -394,7 +408,7 @@ export class FoundryLibrary {
   }
 
   async getSettings() {
-    return this._run(async () => ({ model: this.state.settings?.model ?? null, storeUrl: this.state.settings?.storeUrl ?? null }))
+    return this._run(async () => settingsProjection(this.state.settings))
   }
 
   async setStoreUrl(storeUrl) {
@@ -404,7 +418,29 @@ export class FoundryLibrary {
       }
       this.state.settings.storeUrl = storeUrl ? storeUrl : null
       await this._persist()
-      return { model: this.state.settings?.model ?? null, storeUrl: this.state.settings?.storeUrl ?? null }
+      return settingsProjection(this.state.settings)
+    })
+  }
+
+  async setStorePolicy({ storeUrl, trusted, autoAiReview } = {}) {
+    return this._run(async () => {
+      if (trusted !== undefined && typeof trusted !== 'boolean') {
+        throw new AppError('STORE_POLICY_INVALID', 'Store trust must be a boolean.', { status: 422 })
+      }
+      if (autoAiReview !== undefined && typeof autoAiReview !== 'boolean') {
+        throw new AppError('STORE_POLICY_INVALID', 'Automatic AI review must be a boolean.', { status: 422 })
+      }
+      if (trusted !== undefined) {
+        if (typeof storeUrl !== 'string' || !storeUrl.trim()) {
+          throw new AppError('STORE_POLICY_INVALID', 'A store address is required to change trust.', { status: 422 })
+        }
+        const url = storeUrl.trim()
+        const list = normalizedTrustedStores(this.state.settings.trustedStores).filter((item) => item !== url)
+        this.state.settings.trustedStores = trusted ? [url, ...list].slice(0, 100) : list
+      }
+      if (autoAiReview !== undefined) this.state.settings.autoAiReview = autoAiReview
+      await this._persist()
+      return settingsProjection(this.state.settings)
     })
   }
 
@@ -419,7 +455,7 @@ export class FoundryLibrary {
         this.state.settings.model = null
       }
       await this._persist()
-      return { model: this.state.settings.model }
+      return settingsProjection(this.state.settings)
     })
   }
 

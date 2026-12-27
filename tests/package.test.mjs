@@ -13,7 +13,7 @@ test('package metadata stays installable from npm and GitHub', () => {
   const routes = read('src/host/routes.js')
 
   assert.equal(pkg.name, 'dsh-skill-foundry')
-  assert.equal(pkg.version, '0.2.2')
+  assert.equal(pkg.version, '0.3.0')
   assert.equal(lock.version, pkg.version)
   assert.equal(lock.packages[''].version, pkg.version)
   assert.match(routes, new RegExp(`PLUGIN_VERSION = '${pkg.version.replaceAll('.', '\\.')}'`))
