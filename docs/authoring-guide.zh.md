@@ -25,7 +25,7 @@
 
 ## DSH 说明
 
-- DSH 0.3.x 从 `$DSH_HOME/skills/<name>/SKILL.md` 发现用户全局技能。
+- DSH 0.4.x 从 `$DSH_HOME/skills/<name>/SKILL.md` 发现用户全局技能。
 - `disable-model-invocation` 与 `user-invocable` 是 DSH 专用字段，会原样保留，但不属于可移植核心，分享模板不要包含它们。
 - `allowed-tools` 是实验字段，不是权限边界，不能靠它授予或强制执行权限。
 - 技能工坊会检查结构及常见风险模式，也可调用你配置的模型做建议性内容审查；两者都不能证明第三方技能安全，启用前仍需阅读。

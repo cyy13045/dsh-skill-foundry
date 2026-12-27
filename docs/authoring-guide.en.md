@@ -25,7 +25,7 @@ The template follows the Agent Skills open standard: one directory, a root `SKIL
 
 ## DSH notes
 
-- DSH 0.3.x discovers global skills in `$DSH_HOME/skills/<name>/SKILL.md`.
+- DSH 0.4.x discovers global skills in `$DSH_HOME/skills/<name>/SKILL.md`.
 - `disable-model-invocation` and `user-invocable` are DSH-specific flags. They are preserved but are not part of the portable core; omit them from shared templates.
 - `allowed-tools` is experimental and is not a security boundary. Do not rely on it to grant or enforce permissions.
 - Skill Foundry checks structure and common risky patterns, and can ask your configured model for an advisory content review. Neither proves that a third-party skill is safe. Read it before enabling it.

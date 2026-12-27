@@ -4,7 +4,7 @@
 
 Please report suspected vulnerabilities privately using GitHub's **Report a vulnerability** form on the Security tab of [cyy13045/dsh-skill-foundry](https://github.com/cyy13045/dsh-skill-foundry/security/advisories/new). Include the release/commit, DSH version, steps to reproduce, and the minimum data needed. Do not open a public issue for an exploitable problem and do not include real API keys, private skills, or personal backup archives. This is a community release maintained on a best-effort basis; there is no paid response SLA. We aim to acknowledge a private report within a few days and coordinate disclosure after a fix is available.
 
-Supported for security fixes: the latest 0.1.x release on DSH 0.3.x. Earlier DSH versions are outside this release.
+Supported for security fixes: the latest 0.2.x release on DSH 0.4.x. Earlier DSH versions are outside this release.
 
 ## What the plugin protects
 
@@ -22,9 +22,8 @@ Supported for security fixes: the latest 0.1.x release on DSH 0.3.x. Earlier DSH
 
 **Local files are your responsibility.** The plugin runs with your DSH profile's filesystem access and manages native user skills; filesystem controls are not an operating-system sandbox. Keep OS and DSH up to date, restrict access to your profile and skill backups, and remember that a full backup may include sensitive attachments. Manually deleting files under `$DSH_HOME/skills` or `$DSH_HOME/skill-foundry` can desynchronize state; take a full backup first.
 
-**Tested scope.** Windows with DSH Desktop 0.3.0-rc.5 and the local desktop profile was exercised. macOS/Linux path handling and other DSH hosts are not claimed as verified by this release.
+**Tested scope.** Windows with DSH Desktop 0.4.0-rc.1 and the local desktop profile was exercised. macOS/Linux path handling and other DSH hosts are not claimed as verified by this release.
 
 ## Dependency and disclosure hygiene
 
 Runtime packages are pinned in `package-lock.json`; third-party licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). No credentials, telemetry endpoints, remote code loading, or cloud sync are included. Report dependency advisories through the same private channel if Skill Foundry's use is affected.
-

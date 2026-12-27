@@ -289,7 +289,7 @@ export function Editor({ t, detail = null, template = '', onSaved, onBack, notif
           </div>
           <label className="sf-field">
             <span>{t('editor.compatibility')}</span>
-            <input value={fields.compatibility} onChange={(e) => setField('compatibility', e.target.value)} placeholder="DSH 0.3.x" />
+            <input value={fields.compatibility} onChange={(e) => setField('compatibility', e.target.value)} placeholder="DSH 0.4.x" />
           </label>
           <div className="sf-meta-editor">
             <div className="sf-meta-editor-head">

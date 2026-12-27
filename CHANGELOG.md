@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.1 — 2026-12-28
+
+Compatibility release for DeepSeek Harness (DSH) Desktop 0.4.0-rc.1.
+
+### Fixed
+
+- **Structured approval prompts on DSH 0.4.0-rc.1** — `userQuestions` approval intents now use the per-field localized `display` shape (`display.question.en/zh`, `display.detail.en/zh`) instead of the removed per-locale shape. Tool-initiated publish approval uses the corrected payload, with regression assertions on the request shape.
+
+### Changed
+
+- `engines.dsh` is now `^0.4.0-rc.1`; plugin version is `0.2.1`.
+- Compatibility documentation, authoring guides, template and in-app hints now target DSH 0.4.x.
+
+### Verification
+
+- Main plugin: 58 automated tests passing, including the new approval-display assertions.
+- Live DSH Desktop 0.4.0-rc.1 acceptance: plugin accepted and active in the desktop profile; the Skill Foundry workbench rendered 40 skills, and selecting `browser-skill` loaded its details and content preview through the Host API. No skills were modified and AI calls were not re-run.
+- Tarball checksum is published in `SHA256SUMS.txt` with the GitHub release.
+
 ## 0.2.0 — 2026-12-26
 
 Second release: the four Skill Foundry extensions (Chinese one-line descriptions, an opt-in skill marketplace, fixed-version share links, and GitHub one-click import with source updates).

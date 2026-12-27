@@ -15,6 +15,7 @@ async function setup({ approve = true, finishError = false, onAsk = null } = {})
   const library = new FoundryLibrary({ dshHome: home })
   const calls = []
   const tools = []
+  const requests = []
   let asks = 0
   const ctx = {
     get(name) {
@@ -43,6 +44,7 @@ async function setup({ approve = true, finishError = false, onAsk = null } = {})
       if (name === 'userQuestions') return {
         ask: async (request) => {
           asks += 1
+          requests.push(request)
           if (onAsk) await onAsk(request, library)
           if (!approve) return { answers: [{ id: request.questions[0].id, selected: ['取消 / Cancel'] }] }
           return { answers: [{ id: request.questions[0].id, selected: ['确认 / Confirm'] }] }
@@ -58,7 +60,7 @@ async function setup({ approve = true, finishError = false, onAsk = null } = {})
   const dispose = registerTools(ctx, library, ai)
   const tool = (name) => tools.find((item) => item.name === name)
   const exec = { signal: new AbortController().signal, agent: { id: 'agent-test' } }
-  return { home, library, ai, ctx, calls, tools, tool, exec, dispose, asks: () => asks }
+  return { home, library, ai, ctx, calls, tools, tool, exec, dispose, asks: () => asks, requests: () => requests }
 }
 
 test('model catalog filters empty groups and exposes failures', async () => {
@@ -163,7 +165,7 @@ test('AI tools cover template, list, read, search, validate, draft create/update
 })
 
 test('AI publish requires strict human approval and unchanged draft', async () => {
-  const { library, ai, tool, exec, asks } = await setup()
+  const { library, ai, tool, exec, asks, requests } = await setup()
   const draft = await library.createDraft({ fields: fields('ai-publish'), body: '# Body' }, { origin: 'ai' })
   await assert.rejects(() => tool('skill_foundry_request_publish').execute({ id: draft.id }, { signal: exec.signal }), (error) => /CONFIRMATION_UNAVAILABLE/.test(error.message))
   assert.equal((await library.get(draft.id)).state, 'draft')
@@ -171,6 +173,18 @@ test('AI publish requires strict human approval and unchanged draft', async () =
   const result = await tool('skill_foundry_request_publish').execute({ id: draft.id }, exec)
   assert.equal(result.state, 'active')
   assert.equal(asks(), 1)
+  const request = requests()[0]
+  const question = request.questions[0]
+  assert.equal(request.wait, undefined)
+  assert.equal(question.multiSelect, undefined)
+  assert.equal(question.intent.kind, 'approval')
+  assert.equal(question.intent.approve, '确认 / Confirm')
+  assert.equal(question.intent.reject, '取消 / Cancel')
+  assert.deepEqual(Object.keys(question.intent.display), ['question', 'detail'])
+  assert.equal(question.intent.display.question.en, question.question)
+  assert.equal(question.intent.display.detail.en, question.detail)
+  assert.equal(question.intent.display.question.zh.length > 0, true)
+  assert.equal(question.intent.display.detail.zh.length > 0, true)
 })
 
 test('denied enable/delete make no changes; approved delete moves to trash', async () => {

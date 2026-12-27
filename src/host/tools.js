@@ -66,8 +66,8 @@ async function confirmAction(ctx, exec, { titleEn, titleZh, detailEn, detailZh }
           approve: APPROVE,
           reject: REJECT,
           display: {
-            en: { question: titleEn, detail: detailEn },
-            zh: { question: titleZh, detail: detailZh },
+            question: { en: titleEn, zh: titleZh },
+            detail: { en: detailEn, zh: detailZh },
           },
         },
       }],

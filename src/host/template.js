@@ -3,7 +3,7 @@ export const SKILL_TEMPLATE = `---
 name: my-skill
 description: "Help [who] [achieve a specific outcome] from [input or situation]. Use when [the distinct trigger or request that should select this skill]."
 license: MIT
-compatibility: "Works in DSH 0.3.x. Replace this note if the workflow needs tools, network access, or specific runtimes."
+compatibility: "Works in DSH 0.4.x. Replace this note if the workflow needs tools, network access, or specific runtimes."
 metadata:
   author: "your-name"
   version: "0.1.0"
@@ -72,7 +72,7 @@ The template follows the Agent Skills open standard: one directory, a root \`SKI
 
 ## DSH notes
 
-- DSH 0.3.x discovers global skills in \`$DSH_HOME/skills/<name>/SKILL.md\`.
+- DSH 0.4.x discovers global skills in \`$DSH_HOME/skills/<name>/SKILL.md\`.
 - \`disable-model-invocation\` and \`user-invocable\` are DSH-specific flags. They are preserved but are not part of the portable core; omit them from shared templates.
 - \`allowed-tools\` is experimental and is not a security boundary. Do not rely on it to grant or enforce permissions.
 - Skill Foundry checks structure and common risky patterns, and can ask your configured model for an advisory content review. Neither proves that a third-party skill is safe. Read it before enabling it.
@@ -105,7 +105,7 @@ export const AUTHORING_GUIDE_ZH = `# 编写可移植技能
 
 ## DSH 说明
 
-- DSH 0.3.x 从 \`$DSH_HOME/skills/<name>/SKILL.md\` 发现用户全局技能。
+- DSH 0.4.x 从 \`$DSH_HOME/skills/<name>/SKILL.md\` 发现用户全局技能。
 - \`disable-model-invocation\` 与 \`user-invocable\` 是 DSH 专用字段，会原样保留，但不属于可移植核心，分享模板不要包含它们。
 - \`allowed-tools\` 是实验字段，不是权限边界，不能靠它授予或强制执行权限。
 - 技能工坊会检查结构及常见风险模式，也可调用你配置的模型做建议性内容审查；两者都不能证明第三方技能安全，启用前仍需阅读。

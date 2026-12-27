@@ -5,7 +5,7 @@ import { composeSkillMarkdown, parseSkillMarkdown } from './frontmatter.js'
 import { validateSkill } from './validation.js'
 
 const MAX_BODY_BYTES = 64 * 1024 * 1024
-const PLUGIN_VERSION = '0.2.0'
+const PLUGIN_VERSION = '0.2.1'
 
 function reply(res, status, payload, extraHeaders = {}) {
   if (res.writableEnded) return

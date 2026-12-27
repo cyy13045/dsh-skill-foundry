@@ -2,7 +2,7 @@
 name: my-skill
 description: "Help [who] [achieve a specific outcome] from [input or situation]. Use when [the distinct trigger or request that should select this skill]."
 license: MIT
-compatibility: "Works in DSH 0.3.x. Replace this note if the workflow needs tools, network access, or specific runtimes."
+compatibility: "Works in DSH 0.4.x. Replace this note if the workflow needs tools, network access, or specific runtimes."
 metadata:
   author: "your-name"
   version: "0.1.0"

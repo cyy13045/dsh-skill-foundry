@@ -7,7 +7,7 @@
 <img src="assets/banner.webp" alt="Skill Foundry · 技能工坊 — 为 DeepSeek Harness 里的 Agent Skills 准备的本地工作台" width="100%">
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-c9a15a.svg)](./LICENSE)
-[![DSH: 0.3.0-rc.5](https://img.shields.io/badge/DSH-0.3.0--rc.5-c9a15a.svg)](#快速开始)
+[![DSH: 0.4.0-rc.1](https://img.shields.io/badge/DSH-0.4.0--rc.1-c9a15a.svg)](#快速开始)
 
 [English](README.md) · 简体中文 · [安全说明](SECURITY.md) · [架构](docs/ARCHITECTURE.md)
 
@@ -47,26 +47,26 @@ AI 可以阅读、解释、审查和修改草稿。AI 发起的写入从草稿�
 
 ## 快速开始
 
-**环境：** Windows + DSH Desktop **0.3.0-rc.5** 是本次实测组合；macOS、Linux 在本版本未实机验证。Node.js 22+ 只在从源码构建时需要。
+**环境：** Windows + DSH Desktop **0.4.0-rc.1** 是本次实测组合；macOS、Linux 在本版本未实机验证。Node.js 22+ 只在从源码构建时需要。
 
-1. 从 [Releases](https://github.com/cyy13045/dsh-skill-foundry/releases/latest) 下载 `dsh-skill-foundry-0.2.0.tgz` 与 `SHA256SUMS.txt`。
+1. 从 [Releases](https://github.com/cyy13045/dsh-skill-foundry/releases/latest) 下载 `dsh-skill-foundry-0.2.1.tgz` 与 `SHA256SUMS.txt`。
 2. 校验下载（PowerShell）：
 
    ```powershell
-   Get-FileHash .\dsh-skill-foundry-0.2.0.tgz -Algorithm SHA256
+   Get-FileHash .\dsh-skill-foundry-0.2.1.tgz -Algorithm SHA256
    ```
 
    结果应与 `SHA256SUMS.txt` 中的哈希一致。
 3. 使用你的 DSH 版本的插件机制把 tarball 安装到 **desktop** profile，例如：
 
    ```sh
-   dsh plugin --profile desktop add ./dsh-skill-foundry-0.2.0.tgz
+   dsh plugin --profile desktop add ./dsh-skill-foundry-0.2.1.tgz
    ```
 
    也可以通过 DSH 的插件安装界面选择包目录或 tarball。它是标准 npm 布局的包，但**没有发布到 npm**。
 4. 重新加载 DSH Desktop，在左侧栏打开 **技能工坊**。
 
-> **验收机器的安装记录：** DSH 的应用内安装器在读取本包之前，就因自带 pnpm 路径缺失而失败（`E:\DeepSeek\resources\runtime\primary-runtime\dependencies\pnpm\bin\pnpm.mjs`，`MODULE_NOT_FOUND`）。因此真机验收使用可逆的本地 profile 依赖（`link:H:/ab/dsh-skill-foundry`）并手动启用 `include:skill-foundry`；我们没有把应用内安装器写成“成功”。若你遇到同样的 missing-pnpm 错误，请先修复或重装 DSH，再重试 tarball 安装。
+> **验收机器的安装记录：** 之前的 0.3.0-rc.5 验收中，DSH 的应用内安装器在读取本包之前，就因自带 pnpm 路径缺失而失败（`E:\DeepSeek\resources\runtime\primary-runtime\dependencies\pnpm\bin\pnpm.mjs`，`MODULE_NOT_FOUND`）；该次验收使用可逆的本地 profile 依赖（`link:H:\ab\dsh-skill-foundry`）。本次 0.4.0-rc.1 验收沿用这个已有链接，没有重新测试应用内 tarball 安装，也没有把它写成“成功”。若你遇到同样的 missing-pnpm 错误，请先修复或重装 DSH，再重试 tarball 安装。
 
 ### 升级与卸载
 
@@ -76,7 +76,8 @@ AI 可以阅读、解释、审查和修改草稿。AI 发起的写入从草稿�
 
 | 范围 | 结果 |
 |---|---|
-| **Windows · DSH Desktop 0.3.0-rc.5 · desktop profile** | **真实环境验收：** 插件加载、侧栏工作台正常渲染；一个测试技能完成 草稿 → 发布 → 被 DSH 原生发现 → 停用 → 启用 → 回收站 → 永久删除；AI 解读与追问在当前配置的模型上成功返回。测试技能随后已清理。 |
+| **Windows · DSH Desktop 0.4.0-rc.1 · desktop profile** | **真实环境验收：** 插件加载并处于 active，侧栏工作台正常渲染并列出 40 个技能；切换到 `browser-skill` 后详情与内容预览均正常显示。本次未重新执行 AI 调用，也未修改技能。 |
+| **Windows · DSH Desktop 0.3.0-rc.5 · desktop profile（上一版本）** | **之前的真实环境验收：** 一个测试技能完成 草稿 → 发布 → 被 DSH 原生发现 → 停用 → 启用 → 回收站 → 永久删除；AI 解读与追问在当前配置的模型上成功返回。测试技能随后已清理。 |
 | **自动化测试** | **58 项通过：** 库、版本、归档、路径与安全回归、AI 工具与审批、RPC 校验、双语键一致性，以及中文描述、商店、分享、GitHub 授权与更新保护测试。 |
 | **macOS / Linux、其他 DSH 版本** | 有对应设计，但本版本**未实机验证**。 |
 | **每个弹窗与每种恢复场景的浏览器自动化** | 尚未全部做端到端覆盖；核心领域、安全与 RPC 边界有自动化测试。详见 [架构说明](docs/ARCHITECTURE.md)。 |
@@ -86,7 +87,7 @@ AI 可以阅读、解释、审查和修改草稿。AI 发起的写入从草稿�
 - **本地优先。** 没有账号、云同步或独立应用。备份可能包含私人附件，请妥善保管。
 - **AI 按请求显式启用。** 问 AI 会把选中的技能文本发送给 DSH 当前配置的模型，并消耗该模型提供方的额度。可选文件中的敏感文件名和二进制会被跳过，正文里的常见密钥模式会脱敏；模式识别是保护措施，不是绝对保证。
 - **校验不是安全证书。** 它能减少常见错误，但不能证明技能安全。技能工坊从不执行技能脚本；AI 回答仅作参考，可能出错。
-- **v0.2.0 的范围。** 技能市场需自行配置地址、不内置默认商店；账号、审核与托管位于单独的参考商店，不在本插件内。仍然没有云同步或脚本执行沙箱。
+- **v0.2.1 的范围。** 技能市场需自行配置地址、不内置默认商店；账号、审核与托管位于单独的参考商店，不在本插件内。仍然没有云同步或脚本执行沙箱。
 - **Agent Skills 标准。** 模板遵循可移植结构：一个目录、根 `SKILL.md`、YAML frontmatter、面向触发场景的描述以及可选参考文件。DSH 专有行为留在集成边界。详见[编写指南](docs/authoring-guide.zh.md)（[English](docs/authoring-guide.en.md)）。
 
 完整信任模型与私下报告漏洞的方式见 [SECURITY.md](SECURITY.md)。

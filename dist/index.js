@@ -3071,7 +3071,7 @@ var SKILL_TEMPLATE = `---
 name: my-skill
 description: "Help [who] [achieve a specific outcome] from [input or situation]. Use when [the distinct trigger or request that should select this skill]."
 license: MIT
-compatibility: "Works in DSH 0.3.x. Replace this note if the workflow needs tools, network access, or specific runtimes."
+compatibility: "Works in DSH 0.4.x. Replace this note if the workflow needs tools, network access, or specific runtimes."
 metadata:
   author: "your-name"
   version: "0.1.0"
@@ -3139,7 +3139,7 @@ The template follows the Agent Skills open standard: one directory, a root \`SKI
 
 ## DSH notes
 
-- DSH 0.3.x discovers global skills in \`$DSH_HOME/skills/<name>/SKILL.md\`.
+- DSH 0.4.x discovers global skills in \`$DSH_HOME/skills/<name>/SKILL.md\`.
 - \`disable-model-invocation\` and \`user-invocable\` are DSH-specific flags. They are preserved but are not part of the portable core; omit them from shared templates.
 - \`allowed-tools\` is experimental and is not a security boundary. Do not rely on it to grant or enforce permissions.
 - Skill Foundry checks structure and common risky patterns, and can ask your configured model for an advisory content review. Neither proves that a third-party skill is safe. Read it before enabling it.
@@ -3171,7 +3171,7 @@ var AUTHORING_GUIDE_ZH = `# \u7F16\u5199\u53EF\u79FB\u690D\u6280\u80FD
 
 ## DSH \u8BF4\u660E
 
-- DSH 0.3.x \u4ECE \`$DSH_HOME/skills/<name>/SKILL.md\` \u53D1\u73B0\u7528\u6237\u5168\u5C40\u6280\u80FD\u3002
+- DSH 0.4.x \u4ECE \`$DSH_HOME/skills/<name>/SKILL.md\` \u53D1\u73B0\u7528\u6237\u5168\u5C40\u6280\u80FD\u3002
 - \`disable-model-invocation\` \u4E0E \`user-invocable\` \u662F DSH \u4E13\u7528\u5B57\u6BB5\uFF0C\u4F1A\u539F\u6837\u4FDD\u7559\uFF0C\u4F46\u4E0D\u5C5E\u4E8E\u53EF\u79FB\u690D\u6838\u5FC3\uFF0C\u5206\u4EAB\u6A21\u677F\u4E0D\u8981\u5305\u542B\u5B83\u4EEC\u3002
 - \`allowed-tools\` \u662F\u5B9E\u9A8C\u5B57\u6BB5\uFF0C\u4E0D\u662F\u6743\u9650\u8FB9\u754C\uFF0C\u4E0D\u80FD\u9760\u5B83\u6388\u4E88\u6216\u5F3A\u5236\u6267\u884C\u6743\u9650\u3002
 - \u6280\u80FD\u5DE5\u574A\u4F1A\u68C0\u67E5\u7ED3\u6784\u53CA\u5E38\u89C1\u98CE\u9669\u6A21\u5F0F\uFF0C\u4E5F\u53EF\u8C03\u7528\u4F60\u914D\u7F6E\u7684\u6A21\u578B\u505A\u5EFA\u8BAE\u6027\u5185\u5BB9\u5BA1\u67E5\uFF1B\u4E24\u8005\u90FD\u4E0D\u80FD\u8BC1\u660E\u7B2C\u4E09\u65B9\u6280\u80FD\u5B89\u5168\uFF0C\u542F\u7528\u524D\u4ECD\u9700\u9605\u8BFB\u3002
@@ -3187,7 +3187,7 @@ function templateFor(locale = "en") {
 
 // src/host/routes.js
 var MAX_BODY_BYTES = 64 * 1024 * 1024;
-var PLUGIN_VERSION = "0.2.0";
+var PLUGIN_VERSION = "0.2.1";
 function reply(res, status, payload, extraHeaders = {}) {
   if (res.writableEnded) return;
   const body = JSON.stringify(payload);
@@ -3439,8 +3439,8 @@ async function confirmAction(ctx, exec, { titleEn, titleZh, detailEn, detailZh }
           approve: APPROVE,
           reject: REJECT,
           display: {
-            en: { question: titleEn, detail: detailEn },
-            zh: { question: titleZh, detail: detailZh }
+            question: { en: titleEn, zh: titleZh },
+            detail: { en: detailEn, zh: detailZh }
           }
         }
       }]
