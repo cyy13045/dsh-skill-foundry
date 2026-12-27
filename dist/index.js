@@ -3187,7 +3187,7 @@ function templateFor(locale = "en") {
 
 // src/host/routes.js
 var MAX_BODY_BYTES = 64 * 1024 * 1024;
-var PLUGIN_VERSION = "0.2.1";
+var PLUGIN_VERSION = "0.2.2";
 function reply(res, status, payload, extraHeaders = {}) {
   if (res.writableEnded) return;
   const body = JSON.stringify(payload);

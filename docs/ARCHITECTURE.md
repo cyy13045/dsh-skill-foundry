@@ -53,6 +53,8 @@ Export writes a ZIP in memory. Upload unpacks safely in memory and returns a pre
 - `tests/ai-tools.test.mjs`: model catalog filtering/failures, nonce framing and redaction, chat follow-up, tools and human approval, whole-package confirmation hash.
 - `tests/routes.test.mjs`: HTTP owner/method/content-type/Origin/cross-site checks, JSON/domain error mapping, bulk partial failure, health resource.
 - `tests/i18n.test.mjs`: English/Chinese key parity, non-empty translations and UI-facing error codes.
+- `tests/package.test.mjs`: version synchronization, `engines.dsh`, committed entry files, the pnpm Git-install compatibility condition (no `prepare` and a present `main`), bundle patch and npm publish metadata.
+- Direct-install acceptance for 0.2.2 (DSH Desktop 0.4.0-rc.1): installing by npm package name and by GitHub address through the plugin manager, then loading the enabled plugin as active with the workbench usable.
 - Live acceptance on this machine (0.4.0-rc.1): DSH Desktop loaded `dsh-skill-foundry@0.2.1` as an active plugin; the sidebar/workbench rendered with 40 skills listed; selecting `browser-skill` loaded its details and rendered the content preview. AI calls and skill mutations were not re-run in this acceptance.
 - Earlier live acceptance (0.3.0-rc.5): the editor rendered; a test skill was created as draft, published, discovered by DSH, disabled (dropped from DSH's available catalog), enabled, moved to trash and permanently deleted; AI explanation and a follow-up ran on the configured model. The test skill and its version data were removed afterward.
 

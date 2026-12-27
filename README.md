@@ -49,36 +49,50 @@ AI can read, explain, review and work on drafts. AI-originated writes start in d
 
 **Requirements:** DSH Desktop **0.4.0-rc.1** on Windows is the tested combination. macOS and Linux are not runtime-verified in this release. Node.js 22+ is needed only for building from source.
 
-1. Download `dsh-skill-foundry-0.2.1.tgz` and `SHA256SUMS.txt` from [Releases](https://github.com/cyy13045/dsh-skill-foundry/releases/latest).
+### Install directly in DSH
+
+1. Open DSH Desktop and choose **Plugins → Add plugin** in the left sidebar.
+2. Enter either of these install sources:
+
+   - **npm package name:** `dsh-skill-foundry`
+   - **GitHub address:** `https://github.com/cyy13045/dsh-skill-foundry`
+
+3. Select the npm registry offered by DSH (official npm or the mirror) and install. Enable **Skill Foundry** if DSH asks, then open **技能工坊** in the left sidebar.
+
+The npm package is the versioned release and is recommended for normal use. The GitHub address installs the default branch directly; its committed `dist/` is ready to load, so pnpm does not need to run package build scripts. Pin a commit with `#<full-commit>` if you need a reproducible source install.
+
+### Install from a release tarball
+
+1. Download `dsh-skill-foundry-0.2.2.tgz` and `SHA256SUMS.txt` from [Releases](https://github.com/cyy13045/dsh-skill-foundry/releases/latest).
 2. Verify the download (PowerShell):
 
    ```powershell
-   Get-FileHash .\dsh-skill-foundry-0.2.1.tgz -Algorithm SHA256
+   Get-FileHash .\dsh-skill-foundry-0.2.2.tgz -Algorithm SHA256
    ```
 
    The result should match the hash in `SHA256SUMS.txt`.
-3. Install the tarball into your **desktop** profile with your DSH build's plugin mechanism — for example:
+3. In **Plugins → Add plugin**, enter the absolute path of the downloaded `.tgz` file. Alternatively, install it into your **desktop** profile from a terminal:
 
    ```sh
-   dsh plugin --profile desktop add ./dsh-skill-foundry-0.2.1.tgz
+   dsh plugin --profile desktop add ./dsh-skill-foundry-0.2.2.tgz
    ```
 
-   You can also use DSH's plugin installation UI with the package directory or tarball. It is a standard npm-layout tarball, but **it is not published on npm**.
 4. Reload DSH Desktop and open **技能工坊** in the left sidebar.
 
-> **Installation note from the acceptance machine:** during the earlier 0.3.0-rc.5 acceptance, DSH's in-app installer failed before reading this package because its bundled pnpm path was missing; that acceptance used a reversible local profile link. The 0.4.0-rc.1 acceptance reused that existing link and did not re-test the in-app tarball installer. If you hit the same missing-pnpm error, repair or reinstall DSH first, then retry the tarball install. The exact record is in the [Chinese README](README.zh.md#快速开始).
+> **Earlier DSH builds:** 0.3.0-rc.5 lacked the bundled pnpm used by the in-app installer. DSH Desktop 0.4.0-rc.1 ships pnpm 11.28.5, and the npm/GitHub installation paths above are tested on that runtime. If an older DSH reports a missing pnpm module, update or reinstall DSH first.
 
 ### Upgrade and uninstall
 
-Install the newer tarball over the old one and reload. Uninstall through the same DSH plugin mechanism. Removing the plugin does **not** erase active skills in `$DSH_HOME/skills`; your Skill Foundry data under `$DSH_HOME/skill-foundry` also remains until you remove it yourself. Back up first.
+Install the newer npm version or GitHub address through **Plugins → Add plugin** and reload. Uninstall through the same Plugins page. Removing the plugin does **not** erase active skills in `$DSH_HOME/skills`; your Skill Foundry data under `$DSH_HOME/skill-foundry` also remains until you remove it yourself. Back up first.
 
 ## Tested, not assumed
 
 | Scope | Result |
 |---|---|
-| **Windows · DSH Desktop 0.4.0-rc.1 · desktop profile** | **Live acceptance:** plugin loaded and active, sidebar workbench rendered with 40 skills listed, and switching to `browser-skill` loaded its details and rendered the content preview. This run did not re-run AI calls or modify skills. |
+| **Windows · DSH Desktop 0.4.0-rc.1 · Add plugin** | **Install acceptance for 0.2.2:** the GitHub address and npm package name are installed through the plugin manager and the enabled plugin loads as active with the workbench usable. Details are recorded in the release notes. |
+| **Windows · DSH Desktop 0.4.0-rc.1 · desktop profile** | **Earlier live acceptance:** plugin loaded and active, sidebar workbench rendered with 40 skills listed, and switching to `browser-skill` loaded its details and rendered the content preview. This run did not re-run AI calls or modify skills. |
 | **Windows · DSH Desktop 0.3.0-rc.5 · desktop profile (previous release)** | **Earlier live acceptance:** a test skill went through draft → publish → native DSH discovery → disable → enable → recycle bin → permanent delete, and AI explanation plus a follow-up ran on the configured model. The test skill was removed afterward. |
-| **Automated suite** | **58 tests passing:** library, versions, archives, path and security regressions, AI tools and approval, RPC checks, bilingual key parity, plus Chinese-description, store, share, GitHub authorization and update-protection suites. |
+| **Automated suite** | **59 tests passing:** library, versions, archives, path and security regressions, AI tools and approval, RPC checks, bilingual key parity, package installability, plus Chinese-description, store, share, GitHub authorization and update-protection suites. |
 | **macOS / Linux, other DSH versions** | Designed for, but **not runtime-verified** in this release. |
 | **Browser automation of every dialog and restore scenario** | Not all covered end-to-end; core domain, security and RPC boundaries are covered by tests. See [Architecture](docs/ARCHITECTURE.md). |
 
@@ -87,7 +101,7 @@ Install the newer tarball over the old one and reload. Uninstall through the sam
 - **Local-first.** No account, cloud sync or separate app. Backups can contain private attachments; treat them accordingly.
 - **AI is opt-in per request.** Asking AI sends selected skill text to the model configured in DSH and consumes that provider's quota. Sensitive-named and binary optional files are skipped, and secret-like values are redacted; pattern matching is a safeguard, not a guarantee.
 - **Validation is not a safety certificate.** It reduces common mistakes; it does not prove a skill is safe. Skill Foundry never executes skill scripts. AI answers are advisory and can be wrong.
-- **Scope of v0.2.1.** The marketplace is opt-in with no default store; accounts, review and hosting live in the separate reference store, not in this plugin. There is still no cloud sync or script execution sandbox.
+- **Scope of v0.2.2.** The marketplace is opt-in with no default store; accounts, review and hosting live in the separate reference store, not in this plugin. There is still no cloud sync or script execution sandbox.
 - **Agent Skills standard.** Templates follow the portable layout: one directory with a root `SKILL.md`, YAML frontmatter, a trigger-oriented description and optional references. DSH-specific behavior stays at the integration boundary. See the [authoring guide](docs/authoring-guide.en.md) ([中文](docs/authoring-guide.zh.md)).
 
 Read [SECURITY.md](SECURITY.md) for the full trust model and private vulnerability reporting.

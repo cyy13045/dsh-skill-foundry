@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.2 — 2026-12-28
+
+Direct installation from DSH's **Plugins → Add plugin** dialog using either the npm package name or the GitHub repository address.
+
+### Added
+
+- **npm publishing metadata** — `publishConfig` publishes publicly to `https://registry.npmjs.org/`, and `prepublishOnly` runs the full build and test check before publishing.
+- **Installability regression test** — `tests/package.test.mjs` keeps the version in `package.json`, `package-lock.json` and the Host health route in sync and checks the entry files, bundle patch, publish metadata and published file list.
+
+### Fixed
+
+- **GitHub address installation failed before unpacking** — pnpm 11 treats a Git dependency with a prepublish script (`prepack`) as requiring an unapproved build when the package has no resolvable `main` entry. The package now declares `"main": "./dist/index.js"` alongside its committed build output, so pnpm installs the GitHub source without running build scripts or requiring `allowBuilds`.
+
+### Verification
+
+- Main plugin: 59 automated tests passing, including the package metadata checks.
+- Live DSH Desktop 0.4.0-rc.1 acceptance: installing from the GitHub address and from the npm package name, with the enabled plugin loaded as active and the workbench usable.
+- npm package and GitHub release checksum are published as version 0.2.2.
+
 ## 0.2.1 — 2026-12-28
 
 Compatibility release for DeepSeek Harness (DSH) Desktop 0.4.0-rc.1.
