@@ -57,9 +57,9 @@ AI can read, explain, review and work on drafts. AI-originated writes start in d
    - **npm package name:** `dsh-skill-foundry`
    - **GitHub address:** `https://github.com/cyy13045/dsh-skill-foundry`
 
-3. Select the npm registry offered by DSH (official npm or the mirror) and install. Enable **Skill Foundry** if DSH asks, then open **技能工坊** in the left sidebar.
+3. For the **npm package name**, choose **Custom URL** (自定义地址) as the install source and enter `https://registry.npmjs.org` (the official npm registry). The public mirror was not synced to 0.2.2 at release time. Click **Install** (安装), enable **Skill Foundry** if DSH asks, then open **技能工坊** in the left sidebar. If GitHub is unreachable, use a working proxy or choose the npm package instead.
 
-The npm package is the versioned release and is recommended for normal use. The GitHub address installs the default branch directly; its committed `dist/` is ready to load, so pnpm does not need to run package build scripts. Pin a commit with `#<full-commit>` if you need a reproducible source install.
+The npm package is the versioned release and is recommended for normal use. The GitHub address installs the default branch directly; its committed `dist/` is ready to load, so pnpm does not need to run package build scripts. The two sources are alternatives: uninstall the other copy before switching sources if DSH reports that the plugin is already installed. If the npm source was used earlier, remove its install configuration in DSH before choosing the GitHub address.
 
 ### Install from a release tarball
 
