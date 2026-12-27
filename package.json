@@ -1,6 +1,6 @@
 {
   "name": "dsh-skill-foundry",
-  "version": "0.3.0",
+  "version": "0.2.3",
   "description": "Skill Foundry — a bilingual, DSH-native workbench for managing Agent Skills, reviewing them with AI, and shipping standards-compliant skill packages.",
   "type": "module",
   "main": "./dist/index.js",

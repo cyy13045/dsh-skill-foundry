@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 — 2026-12-28
+## 0.2.3 — 2026-12-28
 
 Store imports now follow per-store trust and optional automatic AI review, and never force navigation away from the marketplace.
 

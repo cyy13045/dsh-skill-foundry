@@ -4,7 +4,7 @@
 
 Please report suspected vulnerabilities privately using GitHub's **Report a vulnerability** form on the Security tab of [cyy13045/dsh-skill-foundry](https://github.com/cyy13045/dsh-skill-foundry/security/advisories/new). Include the release/commit, DSH version, steps to reproduce, and the minimum data needed. Do not open a public issue for an exploitable problem and do not include real API keys, private skills, or personal backup archives. This is a community release maintained on a best-effort basis; there is no paid response SLA. We aim to acknowledge a private report within a few days and coordinate disclosure after a fix is available.
 
-Supported for security fixes: the latest 0.3.x release on DSH 0.4.x. Earlier DSH versions are outside this release.
+Supported for security fixes: the latest 0.2.x release on DSH 0.4.x. Earlier DSH versions are outside this release.
 
 ## What the plugin protects
 
