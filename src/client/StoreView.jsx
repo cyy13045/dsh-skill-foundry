@@ -1,21 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { errorText, formatDate, rpc } from './api.js'
+import { asObjectList, asText, asTextList, errorText, formatDate, localizedText, rpc } from './api.js'
 import { Icon } from './icons.jsx'
 import { Markdown } from './markdown.jsx'
 import { Badge, Button, EmptyState, Modal, Notice, Spinner } from './primitives.jsx'
 
-function localText(item, locale) {
-  const code = locale === 'zh' ? 'zh-CN' : 'en'
-  const localized = item?.localized?.[code] ?? item?.localized?.[code.split('-')[0]] ?? {}
-  return {
-    name: localized.name || item?.name || '',
-    summary: localized.summary || localized.description || item?.description || '',
-  }
-}
-
 function StoreDetail({ t, locale, detail, installing, trusted, autoReview, onClose, onInstall }) {
-  const local = localText(detail, locale)
-  const latest = detail.latestVersion ?? detail.versions?.find((item) => item.version === detail.version) ?? {}
+  const local = localizedText(detail, locale)
+  const versions = asObjectList(detail.versions)
+  const latest = (detail.latestVersion && typeof detail.latestVersion === 'object' ? detail.latestVersion : null) ?? versions.find((item) => item.version === detail.version) ?? {}
+  const tags = asTextList(detail.tags)
+  const license = asText(detail.license)
+  const compatibility = asText(detail.compatibility)
+  const publisher = asText(detail.publisher?.displayName)
   const installLabel = trusted
     ? (autoReview ? t('store.install.trustedReview') : t('store.install.trusted'))
     : (autoReview ? t('store.install.review') : t('store.install'))
@@ -25,23 +21,23 @@ function StoreDetail({ t, locale, detail, installing, trusted, autoReview, onClo
       <Button variant="primary" icon="download" busy={installing} onClick={() => onInstall(detail)}>{installLabel}</Button>
     </>}>
       <div className="sf-store-detail-top">
-        <Badge tone="accent">{t('store.version', { version: latest.version ?? '—' })}</Badge>
-        {detail.license ? <Badge tone="neutral">{detail.license}</Badge> : null}
-        {detail.compatibility ? <Badge tone="neutral">{detail.compatibility}</Badge> : null}
+        <Badge tone="accent">{t('store.version', { version: asText(latest.version) || '—' })}</Badge>
+        {license ? <Badge tone="neutral">{license}</Badge> : null}
+        {compatibility ? <Badge tone="neutral">{compatibility}</Badge> : null}
       </div>
       <p className="sf-store-detail-desc">{local.summary || t('detail.notSet')}</p>
-      {detail.description && detail.description !== local.summary ? <p className="sf-fineprint">{detail.description}</p> : null}
+      {asText(detail.description) && asText(detail.description) !== local.summary ? <p className="sf-fineprint">{asText(detail.description)}</p> : null}
       <dl className="sf-store-meta">
-        <div><dt>{t('store.publisher')}</dt><dd>{detail.publisher?.displayName || t('store.publisherFallback')}</dd></div>
-        <div><dt>{t('store.license')}</dt><dd>{detail.license || t('detail.notSet')}</dd></div>
+        <div><dt>{t('store.publisher')}</dt><dd>{publisher || t('store.publisherFallback')}</dd></div>
+        <div><dt>{t('store.license')}</dt><dd>{license || t('detail.notSet')}</dd></div>
         <div><dt>{t('store.updated')}</dt><dd>{formatDate(latest.publishedAt ?? latest.updatedAt ?? detail.updatedAt, locale)}</dd></div>
-        <div><dt>{t('store.digest')}</dt><dd><code className="sf-store-digest">{latest.digest || '—'}</code></dd></div>
+        <div><dt>{t('store.digest')}</dt><dd><code className="sf-store-digest">{asText(latest.digest) || '—'}</code></dd></div>
       </dl>
-      {detail.tags?.length ? <div className="sf-store-tags">{detail.tags.map((tag) => <span className="sf-row-tag" key={tag}>#{tag}</span>)}</div> : null}
-      {detail.versions?.length ? (
+      {tags.length ? <div className="sf-store-tags">{tags.map((tag) => <span className="sf-row-tag" key={tag}>#{tag}</span>)}</div> : null}
+      {versions.length ? (
         <div className="sf-store-versions">
           <span className="sf-zh-label">{t('store.versions')}</span>
-          <div>{detail.versions.map((item) => <span key={item.version} className={`sf-store-version ${item.version === latest.version ? 'is-current' : ''}`}>{item.version}</span>)}</div>
+          <div>{versions.map((item) => <span key={asText(item.version)} className={`sf-store-version ${item.version === latest.version ? 'is-current' : ''}`}>{asText(item.version)}</span>)}</div>
         </div>
       ) : null}
       <Notice tone="neutral" icon="shield">{t(trusted ? 'store.installNote.trusted' : autoReview ? 'store.installNote.review' : 'store.installNote.untrusted')}</Notice>
@@ -65,17 +61,18 @@ const OUTCOME_TITLE_KEY = {
 function ImportResult({ result, t, onOpen, onDismiss }) {
   if (!result) return null
   const record = result.skill ?? result.draft
-  const title = t(OUTCOME_TITLE_KEY[result.outcome] ?? 'store.result.draftUntrusted')
+  const outcomeKey = Object.hasOwn(OUTCOME_TITLE_KEY, result.outcome) ? OUTCOME_TITLE_KEY[result.outcome] : 'store.result.draftUntrusted'
+  const title = t(outcomeKey)
   const tone = result.enabled ? 'success' : result.outcome === 'draft_review_reject' || result.outcome === 'draft_conflict' ? 'warn' : 'accent'
   return (
     <section className={`sf-store-import-result ${result.enabled ? 'is-enabled' : 'is-draft'}`} aria-live="polite">
       <div className="sf-store-import-result-head">
         <Icon name={result.enabled ? 'checkCircle' : 'shield'} size={18}/>
-        <div><strong>{title}</strong><span>{record?.name}{result.version?.version ? ` · ${t('store.version', { version: result.version.version })}` : ''}</span></div>
+        <div><strong>{title}</strong><span>{asText(record?.name)}{asText(result.version?.version) ? ` · ${t('store.version', { version: asText(result.version.version) })}` : ''}</span></div>
         <Badge tone={tone}>{t(result.enabled ? 'state.active' : 'state.draft')}</Badge>
       </div>
-      <p>{t((OUTCOME_TITLE_KEY[result.outcome] ?? 'store.result.draftUntrusted').replace('.result.', '.resultBody.'))}</p>
-      {result.review?.summary && !result.review?.error ? <p className="sf-store-review-summary">{result.review.summary}</p> : null}
+      <p>{t(outcomeKey.replace('.result.', '.resultBody.'))}</p>
+      {asText(result.review?.summary) && !result.review?.error ? <p className="sf-store-review-summary">{asText(result.review.summary)}</p> : null}
       {(record?.validation?.errorCount ?? record?.validation?.errors?.length ?? 0) || (record?.validation?.warningCount ?? record?.validation?.warnings?.length ?? 0) ? (
         <div className="sf-store-card-meta">
           {(record.validation.errorCount ?? record.validation.errors?.length ?? 0) ? <Badge tone="warn">{t('row.errors', { n: record.validation.errorCount ?? record.validation.errors.length })}</Badge> : null}
@@ -142,7 +139,8 @@ export function StoreView({ t, locale, onBack, onInstalled, onOpenSkill, notify 
       const result = await rpc('store.list', { ...filters, cursor })
       if (token !== requestRef.current) return
       setDiscovery(result.store)
-      setItems((old) => append ? [...old, ...result.items] : result.items)
+      const incoming = asObjectList(result.items)
+      setItems((old) => append ? [...old, ...incoming] : incoming)
       setNextCursor(result.nextCursor ?? null)
     } catch (err) {
       if (token === requestRef.current) setError(errorText(t, err))
@@ -191,7 +189,7 @@ export function StoreView({ t, locale, onBack, onInstalled, onOpenSkill, notify 
       try {
         const result = await rpc('store.list', next)
         if (token !== requestRef.current) return
-        setDiscovery(result.store); setItems(result.items); setNextCursor(result.nextCursor ?? null)
+        setDiscovery(result.store); setItems(asObjectList(result.items)); setNextCursor(result.nextCursor ?? null)
       } catch (err) { if (token === requestRef.current) setError(errorText(t, err)) }
       finally { if (token === requestRef.current) setLoading(false) }
     })()
@@ -238,7 +236,9 @@ export function StoreView({ t, locale, onBack, onInstalled, onOpenSkill, notify 
     )
   }
 
-  const storeName = discovery?.name ?? new URL(config.url).host
+  let storeHost = ''
+  try { storeHost = new URL(config.url).host } catch { storeHost = asText(config.url) }
+  const storeName = asText(discovery?.name) || storeHost
   return (
     <div className="sf-store-view">
       <div className="sf-store-head">
@@ -268,15 +268,16 @@ export function StoreView({ t, locale, onBack, onInstalled, onOpenSkill, notify 
       {items.length === 0 && !loading ? <EmptyState icon="globe" title={t('store.empty')}/> : (
         <div className="sf-store-grid">
           {items.map((item) => {
-            const local = localText(item, locale)
+            const local = localizedText(item, locale)
+            const tags = asTextList(item.tags)
             return (
-              <article className="sf-store-card" key={item.id}>
-                <header><h3>{local.name || item.name}</h3><Badge tone="neutral">{item.license || '—'}</Badge></header>
+              <article className="sf-store-card" key={asText(item.id)}>
+                <header><h3>{local.name || asText(item.name)}</h3><Badge tone="neutral">{asText(item.license) || '—'}</Badge></header>
                 <p>{local.summary || t('detail.notSet')}</p>
                 <div className="sf-store-card-meta">
-                  <span>{item.publisher?.displayName || t('store.publisherFallback')}</span>
-                  {item.latestVersion?.version ? <span>{t('store.version', { version: item.latestVersion.version })}</span> : null}
-                  {item.tags?.slice(0, 3).map((tag) => <span className="sf-row-tag" key={tag}>#{tag}</span>)}
+                  <span>{asText(item.publisher?.displayName) || t('store.publisherFallback')}</span>
+                  {asText(item.latestVersion?.version) ? <span>{t('store.version', { version: asText(item.latestVersion.version) })}</span> : null}
+                  {tags.slice(0, 3).map((tag) => <span className="sf-row-tag" key={tag}>#{tag}</span>)}
                 </div>
                 <div className="sf-store-card-foot"><span className="sf-fineprint">{formatDate(item.updatedAt ?? item.latestVersion?.publishedAt, locale)}</span><Button size="sm" icon="eye" onClick={() => openDetail(item)}>{t('store.details')}</Button></div>
               </article>

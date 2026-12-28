@@ -16,6 +16,11 @@ export class ArchiveError extends Error {
   }
 }
 
+/** Key used to detect archive paths that collide on case-insensitive filesystems. */
+function archiveNameKey(name) {
+  return String(name).normalize('NFC').toLowerCase()
+}
+
 /** Return a safe POSIX relative archive path, or null when it must be rejected. */
 export function safeZipName(raw) {
   if (typeof raw !== 'string' || raw.length === 0 || raw.length > 400) return null
@@ -40,6 +45,7 @@ export function unpackZip(input) {
   const problems = []
   let originalTotal = 0
   let accepted = 0
+  const seenNames = new Map()
   let unzipped
   try {
     unzipped = unzipSync(bytes, {
@@ -50,6 +56,12 @@ export function unpackZip(input) {
           problems.push({ code: 'ARCHIVE_UNSAFE_PATH', path: file.name })
           return false
         }
+        const nameKey = archiveNameKey(name)
+        if (seenNames.has(nameKey)) {
+          problems.push({ code: 'ARCHIVE_DUPLICATE_PATH', path: name, duplicateOf: seenNames.get(nameKey) })
+          return false
+        }
+        seenNames.set(nameKey, name)
         if (file.originalSize > ARCHIVE_LIMITS.fileBytes) {
           problems.push({ code: 'ARCHIVE_FILE_TOO_LARGE', path: name, size: file.originalSize })
           return false
@@ -84,7 +96,15 @@ export function unpackZip(input) {
 /** Pack a Map<string, Uint8Array> into a ZIP. */
 export function packZip(files) {
   const input = {}
-  for (const [name, data] of files) input[name] = data instanceof Uint8Array ? data : new Uint8Array(data)
+  const seenNames = new Set()
+  for (const [name, data] of files) {
+    const nameKey = archiveNameKey(name)
+    if (seenNames.has(nameKey)) {
+      throw new ArchiveError('ARCHIVE_DUPLICATE_PATH', 'The archive contains paths that collide on case-insensitive filesystems.', { path: name })
+    }
+    seenNames.add(nameKey)
+    input[name] = data instanceof Uint8Array ? data : new Uint8Array(data)
+  }
   return zipSync(input, { level: 6 })
 }
 

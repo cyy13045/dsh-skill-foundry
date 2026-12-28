@@ -29,16 +29,16 @@ function summarize(detail) {
     id: detail.id,
     state: detail.state,
     readOnly: detail.readOnly,
-    name: detail.name,
+    name: redactSecrets(detail.name ?? ''),
     description: redactSecrets(detail.description ?? ''),
-    tags: detail.tags,
+    tags: (detail.tags ?? []).map((tag) => redactSecrets(String(tag))),
     favorite: detail.favorite,
-    validation: {
+    validation: redactDeep({
       ok: detail.validation.ok,
       errors: detail.validation.errors,
       warnings: detail.validation.warnings,
-    },
-    files: detail.files?.map((file) => ({ path: file.path, size: file.size, kind: file.kind })),
+    }),
+    files: detail.files?.map((file) => ({ path: redactSecrets(file.path ?? ''), size: file.size, kind: file.kind })),
   }
 }
 
@@ -146,8 +146,8 @@ export function registerTools(ctx, library, ai) {
         shown: Math.min(rows.length, limit),
         counts: listing.counts,
         skills: rows.slice(0, limit).map((item) => ({
-          id: item.id, state: item.state, readOnly: item.readOnly, name: item.name, description: redactSecrets(item.description ?? ''),
-          tags: item.tags, favorite: item.favorite, errorCount: item.validation.errorCount, warningCount: item.validation.warningCount,
+          id: item.id, state: item.state, readOnly: item.readOnly, name: redactSecrets(item.name ?? ''), description: redactSecrets(item.description ?? ''),
+          tags: (item.tags ?? []).map((tag) => redactSecrets(String(tag))), favorite: item.favorite, errorCount: item.validation.errorCount, warningCount: item.validation.warningCount,
         })),
       }
     },
@@ -178,12 +178,14 @@ export function registerTools(ctx, library, ai) {
         try { detail = await library.get(row.id) } catch { continue }
         const safeContent = redactSecrets(detail.content ?? '')
         const safeDescription = redactSecrets(detail.description ?? '')
-        const haystack = `${detail.name}\n${safeDescription}\n${detail.tags.join(' ')}\n${safeContent}`.toLowerCase()
+        const safeName = redactSecrets(detail.name ?? '')
+        const safeTags = (detail.tags ?? []).map((tag) => redactSecrets(String(tag)))
+        const haystack = `${safeName}\n${safeDescription}\n${safeTags.join(' ')}\n${safeContent}`.toLowerCase()
         const index = haystack.indexOf(query)
         if (index < 0) continue
         const sourceIndex = safeContent.toLowerCase().indexOf(query)
         const excerpt = sourceIndex >= 0 ? safeContent.slice(Math.max(0, sourceIndex - 100), sourceIndex + query.length + 180) : safeDescription.slice(0, 260)
-        matches.push({ id: row.id, state: row.state, readOnly: row.readOnly, name: row.name, description: safeDescription, excerpt })
+        matches.push({ id: row.id, state: row.state, readOnly: row.readOnly, name: safeName, description: safeDescription, excerpt })
         if (matches.length >= limit) break
       }
       return { query: args.query, totalShown: matches.length, matches }
@@ -220,8 +222,8 @@ export function registerTools(ctx, library, ai) {
         body: redactSecrets(detail.body ?? ''),
         fields: redactDeep(detail.fields ?? {}),
         extra: redactDeep(detail.extra ?? {}),
-        provider: detail.provider,
-        dshSource: detail.dshSource,
+        provider: redactSecrets(detail.provider ?? ''),
+        dshSource: redactSecrets(detail.dshSource ?? ''),
         invocation: detail.invocation,
       }
     },
@@ -244,7 +246,7 @@ export function registerTools(ctx, library, ai) {
     async execute(args = {}) {
       if (typeof args.id === 'string' && args.id) {
         const detail = await library.get(args.id)
-        return { id: detail.id, name: detail.name, state: detail.state, ...detail.validation }
+        return { id: detail.id, name: redactSecrets(detail.name ?? ''), state: detail.state, ...redactDeep(detail.validation) }
       }
       let content = args.content
       if (typeof content !== 'string') content = composeSkillMarkdown(args.fields ?? {}, args.body ?? '')
@@ -359,7 +361,7 @@ export function registerTools(ctx, library, ai) {
         if (before.validation.errors.length > 0) {
           throw new AppError('VALIDATION_FAILED', 'The draft has blocking validation errors.', { status: 422, details: { issues: before.validation.errors } })
         }
-        const conflict = await library._conflictByName(before.name)
+        const conflict = await library.findConflictByName(before.name)
         if (conflict && !args.replace) throw new AppError('NAME_CONFLICT', 'A skill with this name already exists. Ask the user whether to replace it or rename the draft.', { status: 409, details: { name: before.name } })
         const warningText = before.validation.warnings.length ? `\nWarnings to acknowledge:\n${before.validation.warnings.map((item) => `- ${item.code}${item.path ? ` (${item.path})` : ''}${item.target ? ` → ${item.target}` : ''}`).join('\n')}` : ''
         const detailEn = `Publish "${before.name}" from draft to the live DSH skill library${conflict ? `, replacing the existing "${before.name}" (moved to the recycle bin)` : ''}.\n${statusLines(before)}${warningText}\nAfter publishing, DSH may offer this skill to the model at its next step.`
@@ -374,7 +376,13 @@ export function registerTools(ctx, library, ai) {
         if (after.state !== 'draft' || after.contentHash !== before.contentHash || afterPackageHash !== beforePackageHash) {
           throw new AppError('CHANGED_DURING_CONFIRMATION', 'The draft changed during confirmation. Nothing was published; review it again.', { status: 409 })
         }
-        const result = await library.publishDraft(args.id, { replace: Boolean(args.replace), acknowledgeWarnings: true })
+        const result = await library.publishDraft(args.id, {
+          replace: Boolean(args.replace) && Boolean(conflict),
+          acknowledgeWarnings: true,
+          expectedContentHash: before.contentHash,
+          expectedPackageHash: beforePackageHash,
+          expectedReplaceUid: conflict ?? undefined,
+        })
         return { ok: true, id: result.id, name: result.name, state: result.state, message: 'Published with human confirmation. DSH can expose it to the model from the next model step.' }
       } catch (error) { throw toolError(error) }
     },
@@ -413,8 +421,8 @@ export function registerTools(ctx, library, ai) {
         const after = await library.get(args.id)
         if (after.state !== before.state || after.contentHash !== before.contentHash) throw new AppError('CHANGED_DURING_CONFIRMATION', 'The skill changed during confirmation. Nothing was changed; review it again.', { status: 409 })
         const result = args.enabled
-          ? await library.enable(args.id, { acknowledgeWarnings: true })
-          : await library.disable(args.id)
+          ? await library.enable(args.id, { acknowledgeWarnings: true, expectedContentHash: before.contentHash })
+          : await library.disable(args.id, { expectedContentHash: before.contentHash })
         return { ok: true, id: result.id, name: result.name, state: result.state }
       } catch (error) { throw toolError(error) }
     },
@@ -452,7 +460,7 @@ export function registerTools(ctx, library, ai) {
         await confirmAction(ctx, exec, { titleEn, titleZh, detailEn, detailZh })
         const after = await library.get(args.id)
         if (after.state !== before.state || after.contentHash !== before.contentHash) throw new AppError('CHANGED_DURING_CONFIRMATION', 'The skill changed during confirmation. Nothing was deleted; review it again.', { status: 409 })
-        const result = await library.deleteRecord(args.id, { permanent })
+        const result = await library.deleteRecord(args.id, { permanent, expectedContentHash: before.contentHash })
         return { ok: true, ...result, message: permanent ? 'Permanently deleted with human confirmation.' : 'Moved to the recycle bin with human confirmation.' }
       } catch (error) { throw toolError(error) }
     },

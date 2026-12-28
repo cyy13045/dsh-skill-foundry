@@ -235,6 +235,12 @@ export class FoundryGitHub {
       const relFiles = files.map((entry) => ({ ...entry, rel: relativeTo(entry.path, dir) }))
       const risks = riskForFiles(relFiles)
       const blocking = []
+      const seenRel = new Map()
+      for (const entry of relFiles) {
+        const key = String(entry.rel).normalize('NFC').toLowerCase()
+        if (seenRel.has(key)) blocking.push({ severity: 'error', code: 'duplicate_path', path: entry.rel, other: seenRel.get(key) })
+        else seenRel.set(key, entry.rel)
+      }
       for (const entry of relFiles) {
         if (entry.rel === 'SKILL.md') continue
         if (!safeZipName(entry.rel)) blocking.push({ severity: 'error', code: 'unsafe_path', path: entry.rel })
@@ -389,6 +395,12 @@ export class FoundryGitHub {
           continue
         }
         const detail = await this.library.get(draft.id)
+        // Bind publication to the archive that was actually imported. Reading
+        // the package hash later would allow files added between the detail
+        // read and the hash read to be auto-enabled without being reviewed.
+        const expectedPackageHash = typeof draft.source?.snapshotHash === 'string'
+          ? draft.source.snapshotHash
+          : await this.library.getPackageHash(draft.id)
         const warnings = uniqueIssues([...(detail.validation?.warnings ?? []), ...(candidate.extraWarnings ?? []).filter((item) => !item.code.startsWith('binary_'))])
         const errors = detail.validation?.errors ?? []
         const base = { id, path: candidate.path, name: detail.name, draftId: detail.id, errors, warnings }
@@ -396,21 +408,31 @@ export class FoundryGitHub {
           results.push({ ...base, outcome: 'draft_errors', enabled: false, state: detail.state })
         } else if (warnings.length === 0) {
           try {
-            const enabled = await this.library.publishDraft(detail.id, { replace: false, acknowledgeWarnings: false })
+            const enabled = await this.library.publishDraft(detail.id, {
+              replace: false,
+              acknowledgeWarnings: false,
+              expectedContentHash: detail.contentHash,
+              expectedPackageHash,
+            })
             results.push({ ...base, outcome: 'enabled', enabled: true, state: enabled.state })
           } catch (error) {
             const after = await this.library.get(detail.id)
             results.push({ ...base, outcome: error?.code === 'NAME_CONFLICT' ? 'draft_name_conflict' : 'draft_publish_failed', enabled: false, state: after.state, error: String(error?.message ?? error).slice(0, 200) })
           }
         } else {
-          warningDrafts.push({ candidate, detail, base })
+          warningDrafts.push({ candidate, detail, base, expectedPackageHash })
         }
       }
-      for (const { detail, base } of warningDrafts) {
+      for (const { detail, base, expectedPackageHash } of warningDrafts) {
         const confirmed = await this._askWarningConfirm(task, detail, base.warnings, exec, locale)
         if (!confirmed) { results.push({ ...base, outcome: 'draft_warnings_declined', enabled: false, state: detail.state }); continue }
         try {
-          const enabled = await this.library.publishDraft(detail.id, { replace: false, acknowledgeWarnings: true })
+          const enabled = await this.library.publishDraft(detail.id, {
+            replace: false,
+            acknowledgeWarnings: true,
+            expectedContentHash: detail.contentHash,
+            expectedPackageHash,
+          })
           results.push({ ...base, outcome: 'enabled_after_warning', enabled: true, state: enabled.state })
         } catch (error) {
           const after = await this.library.get(detail.id)

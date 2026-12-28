@@ -1,12 +1,6 @@
 import { useState } from 'react'
-import { errorText, formatDate, rpc } from './api.js'
+import { asText, errorText, formatDate, localizedText, rpc, safeClassToken } from './api.js'
 import { Button, Modal, Notice } from './primitives.jsx'
-
-function localText(skill, locale) {
-  const code = locale === 'zh' ? 'zh-CN' : 'en'
-  const local = skill?.localized?.[code] ?? skill?.localized?.[code.split('-')[0]] ?? {}
-  return { name: local.name || skill?.name || '', summary: local.summary || local.description || skill?.description || '' }
-}
 
 export function ShareImportDialog({ t, locale, onClose, onImported, notify }) {
   const [url, setUrl] = useState('')
@@ -29,7 +23,10 @@ export function ShareImportDialog({ t, locale, onClose, onImported, notify }) {
       onClose()
     } catch (err) { setError(errorText(t, err)) } finally { setBusy(false) }
   }
-  const local = info ? localText(info.skill, locale) : null
+  const local = info ? localizedText(info.skill, locale) : null
+  const state = asText(info?.state) || 'unknown'
+  const stateLabel = t(`share.state.${state}`) === `share.state.${state}` ? state : t(`share.state.${state}`)
+  const stateClass = safeClassToken(state) || 'unknown'
   const canImport = info?.available && !busy
   return (
     <Modal title={t('share.title')} onClose={busy ? undefined : onClose} width="700px" className="sf-share-modal" footer={<>
@@ -44,16 +41,16 @@ export function ShareImportDialog({ t, locale, onClose, onImported, notify }) {
       {error ? <Notice tone="error" icon="alert">{error}</Notice> : null}
       {info ? (
         <div className="sf-share-preview">
-          <div className="sf-share-title-row"><h3>{local.name}</h3><span className={`sf-share-state is-${info.state}`}>{t(`share.state.${info.state}`) === `share.state.${info.state}` ? info.state : t(`share.state.${info.state}`)}</span></div>
+          <div className="sf-share-title-row"><h3>{local.name}</h3><span className={`sf-share-state is-${stateClass}`}>{stateLabel}</span></div>
           <p className="sf-share-desc">{local.summary}</p>
           <dl className="sf-store-meta">
-            <div><dt>{t('share.publisher')}</dt><dd>{info.skill.publisher?.displayName || t('store.publisherFallback')}</dd></div>
-            <div><dt>{t('share.version')}</dt><dd>{info.version.version}</dd></div>
-            <div><dt>{t('share.license')}</dt><dd>{info.version.license || t('detail.notSet')}</dd></div>
-            <div><dt>{t('share.digest')}</dt><dd><code className="sf-store-digest">{info.version.digest}</code></dd></div>
+            <div><dt>{t('share.publisher')}</dt><dd>{asText(info.skill.publisher?.displayName) || t('store.publisherFallback')}</dd></div>
+            <div><dt>{t('share.version')}</dt><dd>{asText(info.version.version)}</dd></div>
+            <div><dt>{t('share.license')}</dt><dd>{asText(info.version.license) || t('detail.notSet')}</dd></div>
+            <div><dt>{t('share.digest')}</dt><dd><code className="sf-store-digest">{asText(info.version.digest)}</code></dd></div>
           </dl>
           {!info.available ? <Notice tone="warn" icon="alert">{t('share.unavailable')}</Notice> : null}
-          {info.requiresStoreSwitch ? <Notice tone="warn" icon="globe">{t('share.switchTitle')}. {t('share.switchBody', { current: info.currentStoreUrl || t('share.noCurrentStore'), target: info.storeUrl })}</Notice> : <p className="sf-fineprint">{info.storeUrl}</p>}
+          {info.requiresStoreSwitch ? <Notice tone="warn" icon="globe">{t('share.switchTitle')}. {t('share.switchBody', { current: asText(info.currentStoreUrl) || t('share.noCurrentStore'), target: asText(info.storeUrl) })}</Notice> : <p className="sf-fineprint">{asText(info.storeUrl)}</p>}
           <p className="sf-fineprint">{t('share.note')}</p>
         </div>
       ) : null}

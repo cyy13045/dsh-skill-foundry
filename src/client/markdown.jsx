@@ -1,28 +1,25 @@
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
+import { MARKDOWN_SANITIZE_OPTIONS, hardenMarkdownNode } from './markdown-policy.js'
 
 marked.setOptions({ gfm: true, breaks: false })
 
-let hookInstalled = false
-function installHook() {
-  if (hookInstalled) return
-  hookInstalled = true
-  DOMPurify.addHook('afterSanitizeAttributes', (node) => {
-    if (node.tagName === 'A') {
-      const href = node.getAttribute('href') || ''
-      if (/^https?:/i.test(href)) {
-        node.setAttribute('target', '_blank')
-        node.setAttribute('rel', 'noopener noreferrer')
-      }
-    }
-  })
+const hookedPurifiers = new WeakSet()
+function installHook(purifier = DOMPurify) {
+  if (hookedPurifiers.has(purifier)) return
+  purifier.addHook('afterSanitizeAttributes', hardenMarkdownNode)
+  hookedPurifiers.add(purifier)
+}
+
+export function sanitizeMarkdown(source, purifier = DOMPurify) {
+  installHook(purifier)
+  const html = marked.parse(String(source ?? ''))
+  return purifier.sanitize(html, MARKDOWN_SANITIZE_OPTIONS)
 }
 
 export function renderMarkdown(source) {
-  installHook()
   try {
-    const html = marked.parse(String(source ?? ''))
-    return DOMPurify.sanitize(html, { USE_PROFILES: { html: true } })
+    return sanitizeMarkdown(source)
   } catch {
     return ''
   }

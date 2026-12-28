@@ -34,8 +34,8 @@ export function isBinaryFile(relPath) {
   return BINARY_EXT.has(ext)
 }
 
-const SECRET_FILE = /^(?:\.env(?:\..+)?|\.npmrc|\.pypirc|\.netrc|\.git-credentials|id_rsa(?:\.pub)?|id_ed25519(?:\.pub)?|credentials\.json|secrets?\.(?:json|ya?ml|txt))$/i
-const SECRET_EXT = /\.(?:pem|key|p12|pfx|jks|keystore|kdbx)$/i
+const SECRET_FILE = /^(?:\.env(?:\..+)?|\.npmrc|\.pypirc|\.netrc|\.git-credentials|\.pgpass|\.htpasswd|auth\.json|credentials|credentials\.json|secrets?\.(?:json|ya?ml|txt)|id_(?:rsa|dsa|ecdsa)(?:\.pub)?|id_ed25519(?:\.pub)?)$/i
+const SECRET_EXT = /\.(?:pem|key|p12|pfx|p8|ppk|jks|keystore|kdbx)$/i
 
 export function isLikelySecretFile(relPath) {
   const base = path.posix.basename(String(relPath).replaceAll('\\', '/'))

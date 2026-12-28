@@ -105,3 +105,30 @@ export function shortName(name, max = 22) {
   if (typeof name !== 'string') return ''
   return name.length > max ? name.slice(0, max - 1) + '…' : name
 }
+
+/** Coerce remote store/share JSON fields before rendering them as React text. */
+export function asText(value) {
+  return typeof value === 'string' ? value : ''
+}
+
+export function asTextList(value) {
+  return Array.isArray(value) ? value.filter((item) => typeof item === 'string') : []
+}
+
+export function asObjectList(value) {
+  return Array.isArray(value) ? value.filter((item) => item && typeof item === 'object' && !Array.isArray(item)) : []
+}
+
+export function safeClassToken(value) {
+  return typeof value === 'string' ? value.replace(/[^a-z0-9_-]/gi, '') : ''
+}
+
+export function localizedText(item, locale) {
+  const code = locale === 'zh' ? 'zh-CN' : 'en'
+  const localized = item?.localized && typeof item.localized === 'object' ? (item.localized[code] ?? item.localized[code.split('-')[0]]) : null
+  const local = localized && typeof localized === 'object' ? localized : {}
+  return {
+    name: asText(local.name) || asText(item?.name),
+    summary: asText(local.summary) || asText(local.description) || asText(item?.description),
+  }
+}

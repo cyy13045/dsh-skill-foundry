@@ -10,6 +10,27 @@ export function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
+/** Detect cycles created by YAML anchor/alias references without recursing. */
+function hasCyclicReference(root) {
+  if (!root || typeof root !== 'object') return false
+  const onPath = new Set()
+  const stack = [[root, false]]
+  while (stack.length > 0) {
+    const [value, exiting] = stack.pop()
+    if (!value || typeof value !== 'object') continue
+    if (exiting) {
+      onPath.delete(value)
+      continue
+    }
+    if (onPath.has(value)) return true
+    onPath.add(value)
+    stack.push([value, true])
+    const children = Array.isArray(value) ? value : Object.values(value)
+    for (const child of children) if (child && typeof child === 'object') stack.push([child, false])
+  }
+  return false
+}
+
 /**
  * Parse a SKILL.md document into YAML frontmatter and Markdown body.
  * Never throws: malformed input is returned with a diagnostic.
@@ -35,9 +56,12 @@ export function parseSkillMarkdown(raw) {
     if (document.errors.length > 0) {
       return { ok: false, data: {}, body, error: 'invalid_yaml', rawFrontmatter: source, detail: document.errors[0].message }
     }
-    const data = document.toJS()
+    const data = document.toJS({ maxAliasCount: 50 })
     if (!isPlainObject(data)) {
       return { ok: false, data: {}, body, error: 'frontmatter_not_object', rawFrontmatter: source }
+    }
+    if (hasCyclicReference(data)) {
+      return { ok: false, data: {}, body, error: 'invalid_yaml', rawFrontmatter: source, detail: 'Cyclic YAML aliases are not allowed.' }
     }
     return { ok: true, data, body, rawFrontmatter: source }
   } catch (error) {

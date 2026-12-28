@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.4 — 2026-12-28
+
+Security release. Fixes issues found in a full audit of the Host, client and build paths; feature behavior is unchanged.
+
+### Security
+
+- **Archive path collisions (High)** — archives, GitHub candidates, backups and managed writes reject duplicate paths after Unicode NFC and case folding, preventing Windows preview/write content smuggling (`SKILL.md` vs `skill.md`).
+- **Approval TOCTOU (High)** — publish, enable, disable, delete and store/GitHub auto-enable operations re-check expected content/package hashes inside the serialized queue; changes during confirmation fail closed.
+- **Store trust policy (Medium)** — store installs re-read trust and AI-review settings after network and model work; revoking trust or switching stores mid-flight keeps the result as a draft.
+- **Backup, restore and credential handling (Medium)** — `restoreTrash` validates before restoring active; credential filenames such as `credentials`, `.aws/credentials`, `.pgpass`, `.htpasswd`, `id_ecdsa` and `.p8/.ppk` are flagged and excluded from AI context; malformed backup state fails closed; restore rename keeps the 64-character limit.
+- **AI context and tool redaction (Medium/Low)** — descriptions, skill names, tags, file paths and validation fields are redacted before model/tool output; cyclic YAML aliases are rejected instead of producing cyclic objects.
+- **Markdown rendering (High/Medium)** — untrusted Markdown no longer renders `<style>`, inline `style` attributes, forms/controls, embedded media or remote image sources; only inline raster data images are allowed and external links open with `noopener noreferrer`. Store/share JSON rendering is defensive against malformed fields.
+- **Dependencies** — `dompurify` 3.5.2, `fflate` 0.8.4, `yaml` 2.9.1 and `diff` 8.0.4; `npm audit` reports 0 vulnerabilities.
+
+### Verification
+
+- `npm run check`: build succeeds and **92 / 92** automated tests pass, including 18 Host security regressions and 8 client Markdown/JSON regressions.
+- No live DSH Desktop acceptance was re-run for this patch release; the live store-import acceptance recorded below was performed on 0.2.3, whose feature behavior is unchanged.
+
 ## 0.2.3 — 2026-12-28
 
 Store imports now follow per-store trust and optional automatic AI review, and never force navigation away from the marketplace.

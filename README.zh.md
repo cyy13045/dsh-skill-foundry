@@ -59,7 +59,9 @@ AI 可以阅读、解释、审查和修改草稿。AI 发起的写入从草稿�
 
 3. 用 **npm 包名** 安装时，在安装源中选择 **自定义地址**，填写 `https://registry.npmjs.org`（npm 官方源）；部分公共镜像同步较慢，安装失败时请改用官方地址。点击 **安装**，如果 DSH 询问是否启用，请启用 **技能工坊**，然后在左侧栏打开 **技能工坊**。GitHub 无法连通时可使用可用代理，或改用 npm 包名。
 
-npm 包名安装 npm registry 上的正式版（当前为 v0.2.3，含商店信任与自动审查）；GitHub 地址直接安装默认分支（同样为 v0.2.3），仓库已提交可直接加载的 `dist/`，pnpm 不需要执行包构建脚本。两种来源二选一：如果 DSH 提示插件已安装，请先卸载另一份；之前用过 npm 包名，切到 GitHub 地址前也请移除 DSH 里的 npm 安装配置。
+npm 包名安装 npm registry 上的正式版（当前为 v0.2.4，含商店信任与自动审查）；GitHub 地址直接安装默认分支（同样为 v0.2.4），仓库已提交可直接加载的 `dist/`，pnpm 不需要执行包构建脚本。两种来源二选一：如果 DSH 提示插件已安装，请先卸载另一份；之前用过 npm 包名，切到 GitHub 地址前也请移除 DSH 里的 npm 安装配置。
+
+v0.2.4 是安全修复版本：Markdown 渲染禁止 style 标签、内联样式、表单与远程媒体；归档与审批路径拒绝路径碰撞和确认期间并发修改；凭据识别与 AI 脱敏已加强；依赖已升级。详见 [CHANGELOG.md](CHANGELOG.md)。
 
 ### 商店信任与自动审查
 
@@ -71,18 +73,18 @@ npm 包名安装 npm registry 上的正式版（当前为 v0.2.3，含商店信�
 
 ### 从 Release 压缩包安装
 
-1. 从 [Releases](https://github.com/cyy13045/dsh-skill-foundry/releases/latest) 下载 `dsh-skill-foundry-0.2.3.tgz` 与 `SHA256SUMS.txt`。
+1. 从 [Releases](https://github.com/cyy13045/dsh-skill-foundry/releases/latest) 下载 `dsh-skill-foundry-0.2.4.tgz` 与 `SHA256SUMS.txt`。
 2. 校验下载（PowerShell）：
 
    ```powershell
-   Get-FileHash .\dsh-skill-foundry-0.2.3.tgz -Algorithm SHA256
+   Get-FileHash .\dsh-skill-foundry-0.2.4.tgz -Algorithm SHA256
    ```
 
    结果应与 `SHA256SUMS.txt` 中的哈希一致。
 3. 在 **插件 → 添加插件** 中填入下载的 `.tgz` 文件的绝对路径；也可以在终端把它安装到 **desktop** profile：
 
    ```sh
-   dsh plugin --profile desktop add ./dsh-skill-foundry-0.2.3.tgz
+   dsh plugin --profile desktop add ./dsh-skill-foundry-0.2.4.tgz
    ```
 
 4. 重新加载 DSH Desktop，在左侧栏打开 **技能工坊**。
@@ -101,7 +103,7 @@ npm 包名安装 npm registry 上的正式版（当前为 v0.2.3，含商店信�
 | **Windows · DSH Desktop 0.4.0-rc.1 · 添加插件** | **0.2.2 历史安装验收：** GitHub 地址与 npm 包名均可通过插件管理器安装，启用后插件以 active 加载，工作台可正常使用。 |
 | **Windows · DSH Desktop 0.4.0-rc.1 · desktop profile** | **之前的真实环境验收：** 插件加载并处于 active，侧栏工作台正常渲染并列出 40 个技能；切换到 `browser-skill` 后详情与内容预览均正常显示。本次未重新执行 AI 调用，也未修改技能。 |
 | **Windows · DSH Desktop 0.3.0-rc.5 · desktop profile（上一版本）** | **之前的真实环境验收：** 一个测试技能完成 草稿 → 发布 → 被 DSH 原生发现 → 停用 → 启用 → 回收站 → 永久删除；AI 解读与追问在当前配置的模型上成功返回。测试技能随后已清理。 |
-| **自动化测试** | **66 项通过：** 库、版本、归档、路径与安全回归、AI 工具与审批、RPC 校验、双语键一致性、包可安装性，以及中文描述、商店信任与自动审查、分享、GitHub 授权与更新保护测试。 |
+| **自动化测试** | **92 项通过：** 库、版本、归档、路径与安全回归（含归档路径碰撞拒绝、审批哈希绑定、凭据文件识别、AI 脱敏、YAML 循环拒绝与 Markdown 净化）、AI 工具与审批、RPC 校验、双语键一致性、包可安装性，以及中文描述、商店信任与自动审查、分享、GitHub 授权与更新保护测试。 |
 | **macOS / Linux、其他 DSH 版本** | 有对应设计，但本版本**未实机验证**。 |
 | **每个弹窗与每种恢复场景的浏览器自动化** | 尚未全部做端到端覆盖；核心领域、安全与 RPC 边界有自动化测试。详见 [架构说明](docs/ARCHITECTURE.md)。 |
 
@@ -110,7 +112,7 @@ npm 包名安装 npm registry 上的正式版（当前为 v0.2.3，含商店信�
 - **本地优先。** 没有账号、云同步或独立应用。备份可能包含私人附件，请妥善保管。
 - **AI 按请求显式启用。** 手动 AI 功能和你显式开启的 **商店导入时自动 AI 审查** 会把选中的技能文本发送给 DSH 当前配置的模型，并消耗该模型提供方的额度。敏感文件名和二进制会被跳过，正文里的常见密钥模式会脱敏；模型判断不能保证安全，自动启用还需要同时满足规则检查条件。
 - **校验不是安全证书。** 它能减少常见错误，但不能证明技能安全。技能工坊从不执行技能脚本；AI 回答仅作参考，可能出错。
-- **v0.2.3 的范围。** 技能市场需自行配置地址、不内置默认商店；账号、审核与托管位于单独的参考商店，不在本插件内。仍然没有云同步或脚本执行沙箱。
+- **v0.2.4 的范围。** 技能市场需自行配置地址、不内置默认商店；账号、审核与托管位于单独的参考商店，不在本插件内。仍然没有云同步或脚本执行沙箱。
 - **Agent Skills 标准。** 模板遵循可移植结构：一个目录、根 `SKILL.md`、YAML frontmatter、面向触发场景的描述以及可选参考文件。DSH 专有行为留在集成边界。详见[编写指南](docs/authoring-guide.zh.md)（[English](docs/authoring-guide.en.md)）。
 
 完整信任模型与私下报告漏洞的方式见 [SECURITY.md](SECURITY.md)。

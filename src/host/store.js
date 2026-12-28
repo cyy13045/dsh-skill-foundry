@@ -201,7 +201,7 @@ export class FoundryStore {
   }
 
   async install({ id, version, locale = 'zh' } = {}, signal) {
-    const settings = await this.library.getSettings()
+    const initialSettings = await this.library.getSettings()
     const { bytes, detail, meta, base, source } = await this.downloadVersion({ id, version }, signal)
     const draft = await this.library.importSkillArchive(bytes, {
       importedFrom: 'store',
@@ -212,11 +212,16 @@ export class FoundryStore {
       await this.library.deleteRecord(draft.id, { permanent: true })
       throw new AppError('STORE_PACKAGE_MISMATCH', 'The downloaded package name does not match the store catalog.', { status: 422 })
     }
-    const trusted = (settings.trustedStores ?? []).includes(base)
-    const autoReview = settings.autoAiReview === true
+    const expectedContentHash = draft.contentHash
+    // Bind publication to the archive that was actually imported, not a later
+    // disk read that could already contain concurrent changes.
+    const expectedPackageHash = typeof draft.source?.snapshotHash === 'string'
+      ? draft.source.snapshotHash
+      : await this.library.getPackageHash(draft.id)
+    const initialAutoReview = initialSettings.autoAiReview === true
     let review = null
     let reviewFailed = false
-    if (autoReview) {
+    if (initialAutoReview) {
       if (this.ai?.reviewForImport) {
         try {
           review = await this.ai.reviewForImport({ id: draft.id, locale, signal })
@@ -231,6 +236,14 @@ export class FoundryStore {
       }
     }
 
+    // Trust and automatic review are re-read after the network/model work so a
+    // policy change made while the install was in flight takes effect before
+    // anything can be auto-published.
+    const finalSettings = await this.library.getSettings()
+    const storeStillCurrent = finalSettings.storeUrl === base
+    const trusted = storeStillCurrent && (finalSettings.trustedStores ?? []).includes(base)
+    const autoReview = storeStillCurrent && finalSettings.autoAiReview === true
+
     const errorCount = Array.isArray(draft.validation.errors) ? draft.validation.errors.length : (draft.validation.errorCount ?? 0)
     const warningCount = Array.isArray(draft.validation.warnings) ? draft.validation.warnings.length : (draft.validation.warningCount ?? 0)
     const hasErrors = errorCount > 0
@@ -243,7 +256,12 @@ export class FoundryStore {
     let current = draft
     if (canPublish) {
       try {
-        current = await this.library.publishDraft(draft.id, { replace: false, acknowledgeWarnings: trusted })
+        current = await this.library.publishDraft(draft.id, {
+          replace: false,
+          acknowledgeWarnings: trusted,
+          expectedContentHash,
+          expectedPackageHash,
+        })
         outcome = review ? 'enabled_reviewed' : 'enabled_trusted'
       } catch (error) {
         if (signal?.aborted) throw error

@@ -28,6 +28,7 @@ import {
 import {
   composeSkillMarkdown,
   extraFrontmatter,
+  isPlainObject,
   parseSkillMarkdown,
   pickFields,
   replaceDescriptionMarkdown,
@@ -158,6 +159,9 @@ export class FoundryLibrary {
     } catch (error) {
       if (error?.code === 'ENOENT') throw new AppError('SKILL_NOT_FOUND', 'This skill no longer exists on disk.', { status: 404, details: { id: uid } })
       throw error
+    }
+    if (stat.isSymbolicLink()) {
+      throw new AppError('UNSAFE_PATH', 'Symbolic links are not allowed inside a managed skill.', { status: 400 })
     }
     const directory = isDirectory ?? stat.isDirectory()
     let entries = []
@@ -349,7 +353,13 @@ export class FoundryLibrary {
       if (Boolean(rec.trashed) && !includeTrash) continue
       const location = this._draftPath(uid, rec)
       if (!(await pathExists(location))) continue
-      const raw = await this._rawFromLocation({ uid, rec, state: rec.trashed ? 'trash' : 'draft', location })
+      let raw
+      try {
+        raw = await this._rawFromLocation({ uid, rec, state: rec.trashed ? 'trash' : 'draft', location })
+      } catch (error) {
+        if (error?.code === 'UNSAFE_PATH') continue
+        throw error
+      }
       raw.locationLabel = rec.trashed ? `trash/${uid}` : `drafts/${uid}`
       raws.push(raw)
     }
@@ -362,7 +372,13 @@ export class FoundryLibrary {
       if (!this._isSafeUid(uid) || !states.includes(rec.state)) continue
       const location = this._publishedPath(uid, rec)
       if (!(await pathExists(location))) continue
-      const raw = await this._rawFromLocation({ uid, rec, state: rec.state, location })
+      let raw
+      try {
+        raw = await this._rawFromLocation({ uid, rec, state: rec.state, location })
+      } catch (error) {
+        if (error?.code === 'UNSAFE_PATH') continue
+        throw error
+      }
       raw.locationLabel = rec.state === 'active' ? this._activeLabel(rec.entry) : `${rec.state}/${uid}`
       raws.push(raw)
     }
@@ -670,6 +686,10 @@ export class FoundryLibrary {
     return null
   }
 
+  async findConflictByName(name, exceptUid = null) {
+    return this._run(() => this._conflictByName(name, exceptUid))
+  }
+
   async _validateOrThrow(report, { acknowledgeWarnings = false } = {}) {
     if (report.errors.length > 0) {
       throw new AppError('VALIDATION_FAILED', 'Fix the blocking validation errors before continuing.', { status: 422, details: { issues: report.errors } })
@@ -812,13 +832,20 @@ export class FoundryLibrary {
     })
   }
 
-  async publishDraft(uid, { replace = false, acknowledgeWarnings = false } = {}) {
+  async publishDraft(uid, { replace = false, acknowledgeWarnings = false, expectedContentHash, expectedPackageHash, expectedReplaceUid } = {}) {
     return this._run(async () => {
       const raw = await this._findRaw(uid)
       if (raw.state !== 'draft') throw new AppError('NOT_DRAFT', 'Only a draft can be published.', { status: 409 })
       const tree = normalizeReadTreeResult(await readTree(raw.location))
       const files = tree.files
       const content = new TextDecoder().decode(files.get('SKILL.md') ?? new Uint8Array())
+      const currentContentHash = content ? sha256Text(content) : ''
+      if (typeof expectedContentHash === 'string' && expectedContentHash !== currentContentHash) {
+        throw new AppError('CHANGED_DURING_CONFIRMATION', 'The draft changed during confirmation. Nothing was published; review it again.', { status: 409 })
+      }
+      if (typeof expectedPackageHash === 'string' && expectedPackageHash !== hashFileMap(files)) {
+        throw new AppError('CHANGED_DURING_CONFIRMATION', 'The draft changed during confirmation. Nothing was published; review it again.', { status: 409 })
+      }
       const parsed = parseSkillMarkdown(content)
       const name = parsed.ok && typeof parsed.data.name === 'string' ? parsed.data.name : ''
       validateName(name)
@@ -826,6 +853,9 @@ export class FoundryLibrary {
       const report = validateSkill({ content, files: entries, dirName: name })
       await this._validateOrThrow(report, { acknowledgeWarnings })
       const conflictUid = await this._conflictByName(name)
+      if (expectedReplaceUid && conflictUid && conflictUid !== expectedReplaceUid) {
+        throw new AppError('CHANGED_DURING_CONFIRMATION', 'The skill that would be replaced changed during confirmation. Nothing was published; review it again.', { status: 409 })
+      }
       if (conflictUid && !replace) {
         throw new AppError('NAME_CONFLICT', 'An enabled or disabled skill already has this name.', { status: 409, details: { name, conflictId: conflictUid } })
       }
@@ -896,10 +926,13 @@ export class FoundryLibrary {
     rec.updatedAt = this.timestamp()
   }
 
-  async deleteRecord(uid, { permanent = false } = {}) {
+  async deleteRecord(uid, { permanent = false, expectedContentHash } = {}) {
     return this._run(async () => {
       const raw = await this._findRaw(uid)
       this._assertEditable(raw)
+      if (typeof expectedContentHash === 'string' && expectedContentHash !== (raw.content ? sha256Text(raw.content) : '')) {
+        throw new AppError('CHANGED_DURING_CONFIRMATION', 'The skill changed during confirmation. Nothing was changed; review it again.', { status: 409 })
+      }
       if (raw.state === 'trash') {
         if (!permanent) throw new AppError('ALREADY_TRASHED', 'This skill is already in the recycle bin.', { status: 409 })
         await removePath(path.join(this.trashRoot, uid))
@@ -937,6 +970,10 @@ export class FoundryLibrary {
           await movePath(raw.location, target)
           rec.state = 'disabled'
         } else {
+          const report = this._validation(raw.isDirectory ? { ...raw, dirName: rec.entry || rec.name } : raw)
+          // Restoring to the native skill root must not bypass blocking
+          // validation errors (for example an invalid backup trash item).
+          await this._validateOrThrow(report, { acknowledgeWarnings: true })
           const entry = rec.entry || `${rec.name}.md`
           const target = path.join(this.skillsRoot, entry)
           if (await pathExists(target)) throw new AppError('RESTORE_CONFLICT', 'A skill already exists at the original location.', { status: 409, details: { name: rec.name } })
@@ -960,11 +997,14 @@ export class FoundryLibrary {
     })
   }
 
-  async disable(uid) {
+  async disable(uid, { expectedContentHash } = {}) {
     return this._run(async () => {
       const raw = await this._findRaw(uid)
       this._assertEditable(raw)
       if (raw.state !== 'active') throw new AppError('NOT_ACTIVE', 'Only an enabled skill can be disabled.', { status: 409 })
+      if (typeof expectedContentHash === 'string' && expectedContentHash !== (raw.content ? sha256Text(raw.content) : '')) {
+        throw new AppError('CHANGED_DURING_CONFIRMATION', 'The skill changed during confirmation. Nothing was changed; review it again.', { status: 409 })
+      }
       await this._snapshot(uid, 'before-disable')
       const target = path.join(this.disabledRoot, uid)
       if (await pathExists(target)) await removePath(target)
@@ -976,11 +1016,14 @@ export class FoundryLibrary {
     })
   }
 
-  async enable(uid, { acknowledgeWarnings = false } = {}) {
+  async enable(uid, { acknowledgeWarnings = false, expectedContentHash } = {}) {
     return this._run(async () => {
       const raw = await this._findRaw(uid)
       this._assertEditable(raw)
       if (raw.state !== 'disabled') throw new AppError('NOT_DISABLED', 'Only a disabled skill can be enabled.', { status: 409 })
+      if (typeof expectedContentHash === 'string' && expectedContentHash !== (raw.content ? sha256Text(raw.content) : '')) {
+        throw new AppError('CHANGED_DURING_CONFIRMATION', 'The skill changed during confirmation. Nothing was changed; review it again.', { status: 409 })
+      }
       const name = raw.parsed.ok && typeof raw.parsed.data.name === 'string' ? raw.parsed.data.name : ''
       validateName(name)
       const report = this._validation(raw)
@@ -1313,6 +1356,8 @@ export class FoundryLibrary {
       throw new AppError('BACKUP_VERSION_UNSUPPORTED', 'This backup format is not supported by this version.', { status: 422 })
     }
     if (!state || typeof state !== 'object' || state.version !== 1) throw new AppError('BACKUP_INVALID', 'The backup state is malformed.', { status: 422 })
+    if (state.published !== undefined && !isPlainObject(state.published)) throw new AppError('BACKUP_INVALID', 'The backup state is malformed.', { status: 422 })
+    if (state.drafts !== undefined && !isPlainObject(state.drafts)) throw new AppError('BACKUP_INVALID', 'The backup state is malformed.', { status: 422 })
     const items = []
     const versionSets = new Map()
     const seenPublishedNames = new Set()
@@ -1650,11 +1695,14 @@ export class FoundryLibrary {
             const trashedIndex = active.findIndex((raw) => raw.uid === conflictUid)
             if (trashedIndex >= 0) active.splice(trashedIndex, 1)
           } else if (decision === 'rename') {
-            const base = `${name}-restored`
-            let candidate = base
+            const bounded = (suffix) => {
+              const room = LIMITS.name - suffix.length
+              return room > 0 ? `${name.slice(0, room).replace(/-+$/, '') || 'skill'}${suffix}` : `skill${suffix}`.slice(0, LIMITS.name)
+            }
+            let candidate = bounded('-restored')
             let index = 2
             while (localByName.has(candidate) || parsed.items.some((it) => it !== item && it.rec.name === candidate && it.kind === 'published' && it.rec.state !== 'trash')) {
-              candidate = `${base}-${index++}`
+              candidate = bounded(`-restored-${index++}`)
             }
             const content = new TextDecoder().decode(files.get('SKILL.md') ?? new Uint8Array())
             files.set('SKILL.md', Buffer.from(renameSkillMarkdown(content, candidate), 'utf8'))

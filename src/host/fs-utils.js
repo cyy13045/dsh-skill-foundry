@@ -197,7 +197,13 @@ export async function writeTree(root, files, { replace = true } = {}) {
   const stage = path.join(parent, `.stage-${process.pid}-${randomUUID()}`)
   await fs.mkdir(stage, { recursive: true })
   try {
+    const seen = new Map()
     for (const [rel, data] of files) {
+      const key = toPosix(rel).normalize('NFC').toLowerCase()
+      if (seen.has(key)) {
+        throw Object.assign(new Error('Duplicate file paths are not allowed inside a managed skill.'), { code: 'UNSAFE_PATH' })
+      }
+      seen.set(key, rel)
       const target = resolveInside(stage, rel)
       await fs.mkdir(path.dirname(target.path), { recursive: true })
       await fs.writeFile(target.path, data)
